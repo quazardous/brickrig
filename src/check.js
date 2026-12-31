@@ -1,7 +1,7 @@
 // What reads well but may be a slip, or would not hold or stand if it were real: the rules of
 // RULES (parse.js), as loud as the profiles, the model and the part have them.
 
-import { HOLDS, over } from './parse.js';
+import { DIRS, HOLDS, over } from './parse.js';
 import { fill } from './fill.js';
 import { boxesOf, cellsOf, touch, worth } from './resolve.js';
 
@@ -81,6 +81,25 @@ export function check(rig, model, rules) {
       if (!up.some((b) => b.i === ends - a.i && b.k === a.k && b.y === a.y)) say('no-left', p.name, `nothing across from mark ${a.c} of ${p.on} to hold its left copy`);
     }
   }
+  // A right copy that starts from the left half: it goes through the body, and through the left one.
+  for (const p of model.parts.filter((o) => o.mirror)) {
+    const up = cellsOf(model.parts.find((o) => o.name === p.on)).filter((o) => o.c !== '@');
+    const mid = (Math.min(...up.map((o) => o.i)) + Math.max(...up.map((o) => o.i))) / 2;
+    for (const m of p.marks) {
+      const on = up.filter((o) => o.c === m);
+      if (on.reduce((t, o) => t + o.i - mid, 0) < -0.01) say('crossed', p.name, `mark ${m} of ${p.on} is on its left half: the two copies cross. Draw it on the right`);
+    }
+  }
+  // A claw goes on from what is behind it: its flat side is against another cell, or where the part is held.
+  for (const p of model.parts) {
+    const { cells, pieces } = rig.parts.find((o) => o.part === p.name) ?? { pieces: [] };
+    const bare = pieces.filter((k) => {
+      const back = k.at.map((v, i) => v - DIRS[k.points][i] * (k.size[i] / 2 + 0.3));
+      const near = (b, more) => b.at.every((v, i) => Math.abs(back[i] - v) < b.size[i] / 2 + more);
+      return k.kind === 'claw' && !near({ at: [0, 0, 0], size: [1, 1, 1] }, 0.4) && ![...cells, ...pieces].some((b) => b !== k && near(b, 0));
+    });
+    if (bare.length) say('base', p.name, `${bare.length} of its claws point ${bare[0].points} with nothing behind them: they should go on from a cell`);
+  }
   // Into one another at rest: what it hangs on, and the next to it there, may be.
   // Of each box, its middle and points near its corners. A part and its parent always meet
   // where it turns: for those two, before it does.
@@ -105,7 +124,8 @@ export function check(rig, model, rules) {
   if (feet.length) {
     const lows = feet.map(lowest);
     const rest = rig.parts.filter((p) => !feet.includes(p)).map(lowest);
-    if (Math.min(...rest) < Math.min(...lows) - 0.01) say('feet', rig.parts[0].part, 'at rest, it does not stand on its feet');
+    const low = Math.min(...rest);
+    if (low - Math.min(...lows) < (of('stand')?.value ?? 0)) say('stand', rig.parts[0].part, `at rest, it does not stand on its feet: ${rig.parts.find((p) => !feet.includes(p) && lowest(p) === low).id} is on the ground, or almost`);
     lows.forEach((v, i) => { if (v > Math.min(...lows) + (of('feet', feet[i].part)?.value ?? 0)) say('feet', feet[i].part, `at rest, ${feet[i].id} is ${v.toFixed(1)} studs off the ground`); });
   }
   return out;

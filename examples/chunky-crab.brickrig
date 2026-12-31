@@ -7,7 +7,7 @@ model chunky_crab
   gap 0.2
   rule bricks 80..96
   E: eye color dark_bluish_grey
-  K: claw|* points front                 ; pointed rather, any piece if need be
+  K: claw|* points right                 ; pointed rather, any piece if need be
   A: antenna color dark_bluish_grey      ; one of these, nothing else
 
 ; legs open like a fan

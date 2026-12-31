@@ -4,7 +4,7 @@ import { over, parseProfile } from './parse.js';
 
 export const DEFAULT = 'creative';
 export const PROFILES = {
-  creative: 'profile creative\n  rule unused-variant, unfilled',
+  creative: 'profile creative\n  rule unused-variant, unfilled, crossed, stand, base',
   tidy: 'profile tidy\n  rule unused-mark, through, overlap, feet',
   solid: 'profile solid\n  rule apart error, no-left error',
   real: 'profile real\n  with creative tidy solid\n  rule through error, overlap error, hold error',

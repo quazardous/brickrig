@@ -18,7 +18,10 @@ export const RULES = {
   'unused-mark': [], // nothing holds on to it
   through: ['number', 0.5], // which share of a part may be inside the one it holds on to
   overlap: ['number', 0.12], // studs parts may be into one another, at rest
+  stand: ['number', 0.1], // studs from the lowest foot up to the rest
   feet: ['number', 0.5], // studs from the lowest to the highest
+  base: [], // a claw whose flat side touches nothing
+  crossed: [], // a right copy that starts from the left
   apart: [], // cells of a part that touch none of the others
   'no-left': [], // nothing on the left for a mirrored part to hold on to
   hold: [], // more joints than what holds it allows

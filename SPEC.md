@@ -218,16 +218,17 @@ A host that has none of the pieces of a binding list refuses the model, and says
 | `antenna` | 4592c01, 3957a, 3957b | a lever, or a thin mast: it stands on the floor of its cell and goes beyond it |
 | `spike` | 24482 | the same |
 
-A claw looks where it `points`, as the part is **drawn**: joints, `aim` and variants then turn it with
-the rest, and a left copy looks to the other side by itself. So two letters are enough:
+A claw goes on from the cell behind it, flat side against it, and tapers to where it `points`, as the part is **drawn**: joints, `aim` and variants then turn it with
+the rest, and a left copy looks to the other side by itself. Pincers are drawn away from the arm, the same on both sides, and `swing`
+brings them to the front:
 
 ```
-K: claw points front                       ; open pincers: fingers
-O: claw points right                       ; a toe, at the end of a leg that is drawn to the right
+K: claw points right                       ; the tips of two fingers, and a toe
 
-part arm on body 3 mirror                  part leg on body 1 mirror
-  =                                          =
-    .#K                                        @##O
+part pincers on arm 1                      part leg on body 1 mirror
+  swing 0..70 rest 40                        =
+  =                                            @##K
+    .#K
     @#.
     .#K
 ```
@@ -303,7 +304,10 @@ and some take a number or words:
 | `unused-mark` | a mark nothing holds on to |
 | `through 0.5` | a part more than that share of which is inside the one it holds on to |
 | `overlap 0.12` | parts more than so many studs into one another at rest |
-| `feet 0.5` | a foot more than so many studs off the ground, or something lower than the feet |
+| `feet 0.5` | a foot more than so many studs off the ground |
+| `stand 0.1` | something other than the feet nearer to the ground than so many studs: a belly on it |
+| `base` | a claw with nothing behind it, where it is flat |
+| `crossed` | a mirrored part drawn on the left half of what it holds on to: its two copies cross |
 | `apart` | cells that do not touch the rest of their part |
 | `no-left` | nothing on the left for a mirrored part to hold on to |
 | `hold` | more joints than its `HOLD` allows |
@@ -331,7 +335,7 @@ A **profile** is a set of rules with a name. A model may go by several: they add
 
 | Profile | Rules |
 |---|---|
-| `creative`, the default | `unused-variant`, `unfilled` |
+| `creative`, the default | `unused-variant`, `unfilled`, `crossed`, `stand`, `base` |
 | `tidy` | `unused-mark`, `through`, `overlap`, `feet` |
 | `solid` | `apart` and `no-left`, as errors |
 | `real` | those of the three above, and `hold`: it could be built. All but `feet`, `unused-…` and `unfilled` are errors |

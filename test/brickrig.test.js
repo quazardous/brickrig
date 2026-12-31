@@ -221,3 +221,10 @@ test('a piece leans about its middle; a part there once is moved by its name', (
   assert.deepEqual(row.slice(5, 14).map((v) => Math.round(v * 1000) / 1000), [1, 0, 0, 0, 0.707, -0.707, 0, 0.707, 0.707]);
   assert.throws(() => read('model m\npart b\n  A: 3005 lean up 45\n  =\n    A\n'), /cannot lean/);
 });
+
+test('it tells of legs that cross, of a belly on the ground, of claws with nothing behind', () => {
+  const told = (text) => read(text).warnings.map((w) => w.rule);
+  assert.deepEqual(told('model m\npart b\n  =\n    1###\npart leg on b 1 mirror\n  role leg\n  =\n    @#\n').sort(), ['crossed', 'stand']);
+  const claw = (way) => told(`model m\npart b\n  K: claw points ${way}\n  =\n    .#K\n    ##.\n    .#K\n`);
+  assert.deepEqual([claw('front'), claw('right')], [['base'], []]);
+});
