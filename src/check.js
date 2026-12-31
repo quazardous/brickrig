@@ -1,6 +1,8 @@
-// What reads well but would not stand, hold or show well. Warnings, with the part.
+// What reads well but may be a slip; and, where the build is to be real, what would not hold
+// or stand. Warnings, with the part.
 
 import { HOLDS } from './parse.js';
+import { fill } from './fill.js';
 import { boxesOf, cellsOf, touch } from './resolve.js';
 
 const SAFE = 0.12; // studs boxes may be into each other
@@ -13,17 +15,22 @@ const inside = (copy, p) => {
   return [...copy.cells, ...copy.pieces].some((b) => b.at.every((v, i) => Math.abs(q[i] - v) < b.size[i] / 2 - SAFE));
 };
 
-export function check(rig, model) {
+export function check(rig, model, real = model.build === 'real') {
   const out = [];
   const say = (part, message) => out.push({ part, message, line: model.parts.find((p) => p.name === part)?.line });
   for (const p of model.parts) {
-    const free = p.joints.filter((j) => j.max > j.min).length;
-    if (p.by && free > HOLDS[p.by]) say(p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);
     for (const m of new Set(p.layers.flatMap((l) => l.rows.join('').match(/[1-9]/g) || []))) {
       if (!model.parts.some((o) => o.on === p.name && o.marks.includes(m))) say(p.name, `nothing is on its mark ${m}`);
     }
+    const missed = fill(rig.parts.find((o) => o.part === p.name).cells).missed;
+    if (missed) say(p.name, `${missed} of its free cells cannot be filled with what they may be`);
+  }
+  if (!real) return out;
+  for (const p of model.parts) {
+    const free = p.joints.filter((j) => j.max > j.min).length;
+    if (p.by && free > HOLDS[p.by]) say(p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);
     // All its cells in one piece.
-    const cells = cellsOf(p).filter((o) => o.c !== '@');
+    const cells = cellsOf(p).filter((o) => o.c !== '@' && o.c !== 'o');
     const seen = [cells.shift()];
     for (const a of seen) {
       for (let n = cells.length - 1; n >= 0; n--) if (touch(a, cells[n])) seen.push(...cells.splice(n, 1));

@@ -29,13 +29,17 @@ Status: draft. Anything may change before 1.0.
 model ant
   title "Ant"
   gait tripod
+  color black
   E: 98138
 ```
 
 | Line | Meaning |
 |---|---|
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
-| `X: PIECE …` | legend for all parts (section 6) |
+| `color COLOR` | of all that has no other (section 7) |
+| `build free` | the default: **what real bricks could not do is fine** |
+| `build real` | the reader also checks that it would hold and stand (section 9) |
+| `X: …` | legend for all parts (section 6) |
 | any other word | free information, kept as text (`title`, `author`, `speed`…) |
 
 ## 4. `part`
@@ -46,11 +50,11 @@ part NAME [on PARENT MARK…] [mirror] [by HOLD]
 
 - The first part is the root: it is on nothing. The others are on a part given before.
 - `on thorax 1 2 3` puts one copy on each mark.
-- `mirror` adds a left copy to each right one. Draw the right one only. The parent must lie
-  in the middle of the model.
+- `mirror` adds a left copy to each right one. Draw the right one only. It is mirrored about
+  the middle of its parent, as that is drawn: two legs on a body, or two claws on each arm.
 - A part goes on **every copy** of its parent: one `femur on coxa 1` makes six femurs if
   there are six coxas.
-- `by HOLD` tells what holds it, and so how many ways it can turn:
+- `by HOLD` tells what holds it, and so how many ways it could turn if it were real:
   `studs` 0 · `stud` 1 · `pin` 1 · `hinge` 1 · `clip` 1 (about the bar) · `ball` 3.
   Without it, the host chooses.
 
@@ -59,8 +63,11 @@ Lines of a part, before its drawing:
 | Line | Meaning |
 |---|---|
 | `role NAME` | what it is for animation, a hint: `leg`, `arm`, `head`, `jaw`, `tail`, `wing`, `antenna`… |
-| `color N` | LDraw colour code |
+| `color COLOR` | of all that has no other in this part (section 7) |
 | `swing`, `lift`, `twist` | joints (section 5) |
+| `shift DIR N [DIR N…]` | moves the part, in studs, from where its `@` puts it |
+| `pivot DIR N [DIR N…]` | moves its turning point only |
+| `X: …` | legend for this part (section 6) |
 
 ### The drawing
 
@@ -73,15 +80,18 @@ the ground up and share their top left corner. Missing cells are empty.
 | `#` | filled; the host chooses the bricks |
 | `1` … `9` | filled, and a **mark** other parts hold on to. The same mark on several cells of a layer: their middle |
 | `@` | **not** part of it: the cell of the parent it holds on to |
-| a letter | a given piece (section 6) |
+| `o` | **not** part of it: where it turns, when that is not against its parent |
+| a letter | what the legend says (section 6) |
 
 ### Holding on
 
 - `@` lies on the mark of the parent, middle on middle. If the part starts above or below
   its `@`, it lies against that face of the mark, whatever the heights.
-- The part must start on one side of its `@` only. That side is the **way** it goes: right,
-  left, front, back, up or down.
-- It turns about the middle of the face between its `@` and itself.
+- The **way** a part goes is the side of its `@` it starts on: right, left, front, back, up or
+  down. Where it touches its `@` on several sides, or not at all, it is the side most of it
+  is on.
+- It turns about the middle of the face between its `@` and itself; or, with an `o`, about the
+  middle of that cell. `@oAA` is a hinge plate: real ones turn one cell off their end.
 
 So a limb is drawn stretched out: `@##1` is a limb to the right, held on its left, two
 bricks and a mark for the next one.
@@ -91,11 +101,22 @@ bricks and a mark for the next one.
 ```
 swing -35..35
 lift 0..70 rest 45
+lift -90..90 step 22.5
+lift 0|45|90
 lift 30
+twist *
 ```
 
-`MIN..MAX`, and `rest`, the angle at rest (0 if left out, or the nearest limit). A single
-angle is a fixed tilt. A part has at most one of each; one without a joint is rigid.
+| Written | The angle may be |
+|---|---|
+| `MIN..MAX` | anything between |
+| `MIN..MAX step N` | anything between, by clicks of N from 0 |
+| `A\|B\|C` | one of these |
+| `A` | this: a fixed tilt |
+| `*` | anything |
+
+`rest N` is the angle at rest: 0 if left out, or the nearest limit, or the first of the list.
+A part has at most one of each joint; one without a joint is rigid.
 
 | Joint | Turns about | Positive |
 |---|---|---|
@@ -107,27 +128,53 @@ angle is a fixed tilt. A part has at most one of each; one without a joint is ri
 - Together: `swing` outermost, then `lift`, then `twist`.
 - The left copy of a mirrored part takes the same angles, mirrored.
 
-## 6. Pieces
+## 6. Legend: what may be where
+
+Nothing has to be said: `#` is whatever the host likes. The legend is for what matters.
 
 ```
-K: 15070 points front
-S: 4070 studs up points right color 4
+K: 15070 points front                      ; this piece
+B: 3001|3003 color red|yellow              ; one of these, in one of these colors
+#: 3001|3003|* color black                 ; free cells: these rather, any other if need be
+R: * color red                             ; free cells, but red
+S: 4070 studs right|left points front      ; sideways, either way
+D: 6141 turn 0|45                          ; may be turned by half a quarter
+D: 6141 turn *                             ; or any way
+1: K                                       ; mark 1 is one of K's cells
+2: aim 45                                  ; what goes on mark 2 is aimed 45 degrees off
 ```
 
-- A legend stands in the `model` (all parts) or in a part (that one).
-- The name is an **LDraw part number**, or a word the host knows (`eye`).
-- `points DIR`: where the front of the piece looks (in LDraw, -z). Default `front`.
-- `studs DIR`: where its studs look (in LDraw, -y). Default `up`. This is how a piece is
-  built sideways. With `studs front` or `back`, `points` is `down` by default.
-- `DIR`: `right`, `left`, `up`, `down`, `front`, `back`. The two must be square.
-- Cells of one letter that touch are **one** piece. For two pieces side by side, use two
-  letters.
-- The origin of the piece is in the middle of the face its studs look out of.
-- A mark can have a legend too: `7: 2555` is a mark on a tile with a clip.
-- On the left copy of a mirrored part, the piece is turned to mirror its place, never
-  mirrored itself.
+A legend is `X: [NAMES] [WORD VALUE…]`. It stands in the `model` (all parts) or in a part (that
+one). `X` is a letter but `o`, a digit, or `#`.
 
-## 7. `move`
+**Choices.** `A|B|C` is one of these, the first preferred; `*` is any. A list without `*` is
+binding.
+
+| Word | Meaning |
+|---|---|
+| NAMES | LDraw part numbers, or words the host knows (`eye`) |
+| `color` | section 7 |
+| `points DIR` | where the front of the piece looks (in LDraw, -z). Default `front` |
+| `studs DIR` | where its studs look (in LDraw, -y). Default `up`. With `front` or `back`, `points` is `down` by default |
+| `turn ANGLE` | turned about its studs: angles, `A..B` or `*`. Positive is clockwise, seen from its studs |
+| `shift DIR N…` | off its cells, in studs |
+| `aim ANGLE` | for a mark: what holds on to it is turned about the vertical, as by `swing` |
+
+- `DIR`: `right`, `left`, `up`, `down`, `front`, `back`. `points` and `studs` must be square.
+- Cells of one letter that touch are **one** piece, over several layers too. For two pieces
+  side by side, use two letters. Letters that are `*` are free cells.
+- The LDraw origin of the piece is put in the middle of the face its studs look out of. For
+  the few that have it elsewhere (slopes, mostly), use `shift`.
+- On a left copy, a piece is never mirrored: it is turned to look mirrored, and one that comes
+  in two hands (wedges) is changed for the other.
+
+## 7. Colors
+
+An LDraw code (`4`), its name in small letters (`red`, `dark_bluish_grey`, `trans_red`),
+`#c91a09`, or a word the host knows (`team`). Lists and `*` as above.
+The color of a cell is that of its legend, or of its part, or of the model, or the host's.
+
+## 8. `move`
 
 ```
 move bite 0.8s
@@ -144,28 +191,29 @@ move bite 0.8s
 - A joint keeps its angle until its next key. How it goes from one to the next is up to the
   host.
 
-## 8. What a reader checks
+## 9. What a reader checks
 
-**Errors** — the model cannot be placed: unknown part, mark, letter or joint; no `@`, or one
-that touches nothing or several sides; `rest` or a key out of its limits; `mirror` on
-a part that is not in the middle.
+**Errors**, the model cannot be placed: unknown part, mark, letter or joint; no `@`, or no
+telling which way the part goes from it; `rest` or a key out of its limits.
 
-**Warnings** — it can, but look: a mark nothing holds on to; cells that do not touch the
-rest of their part; more free joints than its `HOLD` allows; nothing on the left for a
-mirrored part to hold on to; parts into one another at rest; feet that do not reach the
-ground, or something lower than the feet.
+**Slips**, always told: a mark nothing holds on to; cells that cannot be filled with what they
+may be.
 
-## 9. The resolved model (JSON)
+**What is not real**, told with `build real` only: cells that do not touch the rest of their
+part; more joints than its `HOLD` allows; nothing on the left for a mirrored part to hold on
+to; parts into one another at rest; feet off the ground, or something lower than the feet.
+
+## 10. The resolved model (JSON)
 
 What hosts read, if they would rather not parse the text. All in studs.
 
 ```
-{ brickrig, name, info, gait,
-  parts: [ { id, part, suffix, parent, mark, flipped, role, by, color,
+{ brickrig, name, info, gait, build,
+  parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
              pivot,          where it turns, in the frame of its parent
-             joints: [ { kind, min, max, rest, axis } ],
-             cells:  [ { at, size } ],
-             pieces: [ { name, points, studs, color, at, size } ],
+             joints: [ { kind, min, max, only, step, rest, axis } ],
+             cells:  [ { at, size, only, color } ],
+             pieces: [ { name, points, studs, turn, shift, color, at, size } ],
              frame, matrix } ],
   moves: [ { name, seconds, keys: [ { at, set, rest, events } ] } ] }
 ```
@@ -175,10 +223,11 @@ What hosts read, if they would rather not parse the text. All in studs.
 - `matrix` places the part at rest in the model, its lowest point on the ground; `frame` is
   the same before its joints turn. Three rows of four numbers. They mirror (determinant -1)
   where `flipped`.
-- To pose a part: `matrix = parent.matrix × move(pivot) × [mirror if this copy is an L one]
-  × swing × lift × twist`, each a turn about its `axis`, right-handed.
+- To pose a part: `frame = parent.matrix × [mirror if this copy is an L one] × move(pivot) ×
+  aim`, `matrix = frame × swing × lift × twist`, each a turn about its `axis`, right-handed.
+- `only`, `name`, `points`, `studs`, `turn` and `color` are lists, the first preferred.
 
-## 10. Not in 0.1
+## 11. Not in 0.1
 
 Pistons and slides, closed loops, flexible parts, joints that drive one another, collision
 while moving, checks of pieces against their real connection points.

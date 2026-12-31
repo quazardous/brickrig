@@ -1,12 +1,11 @@
 // The tree, placed: every copy of every part, its cells, its joints and where it is at
 // rest. Studs; x to the right of the drawing, y up, z to the front.
 
-import { DIRS, BrickrigError } from './parse.js';
+import { DIRS, BrickrigError, allows } from './parse.js';
 import { about, cross, flip, mean, move, put, times } from './matrix.js';
 
 export const PLATE = 0.4; // studs
 const fail = (part, message) => { throw new BrickrigError(`${part.name}: ${message}`, part.line); };
-const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 
 // The cells of a part as drawn: i to the right, k to the front, y and high in plates.
 export function cellsOf(part) {
@@ -25,30 +24,36 @@ export const touch = (a, b) => {
 };
 const midOf = (o) => [o.i + 0.5, (o.y + o.high / 2) * PLATE, o.k + 0.5];
 
-// Where it holds on, which way it goes from there, and its turning point: the middle of
-// the faces between its `@` and its own cells.
+// Where it holds on, which way it goes from there, and its turning point: its `o`, or else
+// the middle of the faces between its `@` and its own cells.
 function anchorOf(part, cells) {
-  const at = cells.filter((o) => o.c === '@');
-  if (!part.on) return at.length ? fail(part, 'it is on nothing, and has an @') : null;
+  const [at, turns] = ['@', 'o'].map((c) => cells.filter((o) => o.c === c));
+  if (!part.on) return at.length || turns.length ? fail(part, 'it is on nothing, and has an @ or an o') : null;
   if (!at.length) fail(part, 'no @ says where it holds on');
   if (new Set(at.map((o) => o.y)).size > 1) fail(part, 'its @ are on several layers');
+  const middle = mean(at.map(midOf));
+  const own = cells.filter((o) => o.c !== '@' && o.c !== 'o');
   const faces = [];
   for (const a of at) {
-    for (const o of cells) {
-      if (o.c === '@') continue;
-      const [di, dk] = [o.i - a.i, o.k - a.k];
-      const level = o.y === a.y;
-      let way = null;
-      if (level && Math.abs(di) + Math.abs(dk) === 1) way = di ? (di > 0 ? 'right' : 'left') : dk > 0 ? 'front' : 'back';
-      else if (!di && !dk && o.y === a.y + a.high) way = 'up';
-      else if (!di && !dk && o.y + o.high === a.y) way = 'down';
-      if (way) faces.push({ way, at: midOf(a).map((v, n) => v + DIRS[way][n] * (n === 1 ? (a.high * PLATE) / 2 : 0.5)) });
+    for (const o of turns.length ? turns : own) {
+      const aside = Math.abs(o.i - a.i) + Math.abs(o.k - a.k);
+      if (!touch(a, o)) continue;
+      const way = aside ? wayOf([o.i - a.i, 0, o.k - a.k]) : o.y > a.y ? 'up' : 'down';
+      faces.push({ way, at: faceOf(a, way) });
     }
   }
-  if (!faces.length) fail(part, 'its @ touches none of its cells');
-  const { way } = faces[0];
-  if (faces.some((f) => f.way !== way)) fail(part, 'its @ touches it on several sides');
-  return { way, middle: mean(at.map(midOf)), pivot: mean(faces.map((f) => f.at)), high: at[0].high };
+  // Where it does not touch, or on several sides: towards most of it.
+  const way = faces.length && faces.every((f) => f.way === faces[0].way) ? faces[0].way : wayOf(mean(own.map(midOf)).map((v, i) => v - middle[i]));
+  if (!way) fail(part, 'nothing tells which way it goes from its @');
+  const facing = faces.filter((f) => f.way === way);
+  const pivot = turns.length ? mean(turns.map(midOf)) : mean(facing.length ? facing.map((f) => f.at) : at.map((a) => faceOf(a, way)));
+  return { way, middle, pivot, high: at[0].high };
+}
+const faceOf = (a, way) => midOf(a).map((v, n) => v + DIRS[way][n] * (n === 1 ? (a.high * PLATE) / 2 : 0.5));
+function wayOf(d) {
+  const n = d.map(Math.abs);
+  const far = Math.max(...n);
+  return far < 1e-6 ? null : Object.keys(DIRS).find((k) => DIRS[k].some((v, i) => v * d[i] === far));
 }
 
 // The line each joint turns about, so that a positive angle is as told in SPEC.md.
@@ -59,23 +64,35 @@ function axisOf(kind, way) {
   return cross(w, way === 'up' || way === 'down' ? DIRS.front : DIRS.up);
 }
 
-const named = (c, legend) => /[A-Za-z]/.test(c) || c in legend;
+// Each cell, with what the legend says of it: `1: A` is one of A's.
+function readLegend(part, cells, legend) {
+  for (const o of cells) {
+    let def = legend[o.c];
+    if (!def && /[A-Za-z]/.test(o.c)) fail(part, `nothing says what ${o.c} is`);
+    o.aim = def?.aim ?? 0;
+    o.key = o.c;
+    if (/[1-9]/.test(o.c) && def?.name?.length === 1 && legend[def.name[0]]) [o.key] = def.name;
+    def = legend[o.key];
+    o.free = !def?.name || o.key === '#' || (def.name[0] === '*' && def.name.length === 1);
+    o.def = o.free && !def?.name ? { ...legend['#'], ...(def?.color && { color: def.color }) } : def;
+  }
+}
 
-function groupsOf(part, cells, legend) {
-  // Those of a letter that touch are one piece; so are those of a mark that has a legend.
-  const left = new Set(cells.filter((o) => named(o.c, legend)));
+function groupsOf(cells) {
+  // Those of a letter that touch are one piece; so are those of a mark that has one.
+  const left = new Set(cells.filter((o) => !o.free));
   const pieces = [];
   for (const o of left) {
-    const def = legend[o.c] ?? fail(part, `nothing says what ${o.c} is`);
     const group = [o];
     left.delete(o);
     for (const g of group) {
       for (const n of left) {
-        if (n.c !== o.c || !touch(n, g)) continue;
+        if (n.key !== o.key || !touch(n, g)) continue;
         left.delete(n);
         group.push(n);
       }
     }
+    const { aim, ...def } = o.def;
     pieces.push({ ...def, group });
   }
   return pieces;
@@ -83,10 +100,11 @@ function groupsOf(part, cells, legend) {
 
 export function resolve(model) {
   const known = new Map();
+  const look = (own, part) => own ?? part.color ?? model.color;
   const parts = [];
   for (const part of model.parts) {
     const cells = cellsOf(part);
-    const solid = cells.filter((o) => o.c !== '@');
+    const solid = cells.filter((o) => o.c !== '@' && o.c !== 'o');
     if (!solid.length) fail(part, 'it has no cell');
     if (!part.on && known.size) fail(part, 'only the first part may be on nothing');
     const from = part.on && (known.get(part.on) ?? fail(part, `there is no ${part.on} before it`));
@@ -95,30 +113,35 @@ export function resolve(model) {
     for (const o of solid) if (/[1-9]/.test(o.c)) marks.set(o.c, [...(marks.get(o.c) || []), o]);
     for (const [m, list] of marks) if (new Set(list.map((o) => o.y)).size > 1) fail(part, `mark ${m} is on several layers`);
     const xs = solid.map((o) => o.i);
+    const across = (Math.min(...xs) + Math.max(...xs) + 1) / 2; // what is mirrored on it is so about this
     // Its own frame: about its turning point; the root, in its middle, on the ground.
-    const origin = anchor ? anchor.pivot : [(Math.min(...xs) + Math.max(...xs) + 1) / 2, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
+    const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
     const own = (p) => p.map((v, i) => v - origin[i]);
-    const legend = { ...model.legend, ...part.legend };
-    const pieces = groupsOf(part, solid, legend);
+    readLegend(part, solid, { ...model.legend, ...part.legend });
+    const pieces = groupsOf(solid);
     const body = {
-      cells: solid.filter((o) => !named(o.c, legend)).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1] })),
+      cells: solid.filter((o) => o.free).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1], only: o.def?.name ?? null, color: look(o.def?.color, part) })),
       pieces: pieces.map(({ group, ...p }) => {
         const lo = [0, 1, 2].map((n) => Math.min(...group.map((o) => [o.i, o.y * PLATE, o.k][n])));
         const hi = [0, 1, 2].map((n) => Math.max(...group.map((o) => [o.i + 1, (o.y + o.high) * PLATE, o.k + 1][n])));
-        return { ...p, at: own(lo.map((v, n) => (v + hi[n]) / 2)), size: lo.map((v, n) => hi[n] - v) };
+        return { ...p, color: look(p.color, part), at: own(lo.map((v, n) => (v + hi[n]) / 2)), size: lo.map((v, n) => hi[n] - v) };
       }),
     };
     const joints = part.joints.map((j) => ({ ...j, axis: axisOf(j.kind, anchor?.way ?? 'up') }));
-    if (!part.on && joints.length) fail(part, 'the first part has no joint');
-    const info = { part, anchor, marks, own, copies: [] };
+    const info = { part, anchor, marks, own, across: across - origin[0], copies: [] };
     known.set(part.name, info);
     const add = (o) => {
-      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, color: part.color, joints, ...body, ...o };
+      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, joints, ...body, ...o };
       info.copies.push(copy);
       parts.push(copy);
     };
+    const turned = (frame) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
+      const j = joints.find((o) => o.kind === kind);
+      return j ? times(t, about(j.axis, j.rest)) : t;
+    }, frame);
     if (!part.on) {
-      add({ suffix: '', parent: null, mark: null, flipped: false, pivot: [0, 0, 0], frame: move([0, 0, 0]), matrix: move([0, 0, 0]) });
+      const frame = move([0, 0, 0]);
+      add({ suffix: '', parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, frame, matrix: turned(frame) });
       continue;
     }
     for (const up of from.copies) {
@@ -127,23 +150,22 @@ export function resolve(model) {
         // `@` lies on the mark: level by the side that is held, else middle on middle.
         const spot = from.own(mean(spots.map(midOf)));
         const more = ((spots[0].high - anchor.high) * PLATE) / 2;
-        const pivot = spot.map((v, n) => v + anchor.pivot[n] - anchor.middle[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
-        const matrix = (frame) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
-          const j = joints.find((o) => o.kind === kind);
-          return j ? times(t, about(j.axis, j.rest)) : t;
-        }, frame);
+        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + part.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
+        const { aim } = spots[0];
+        const about0 = about([0, -1, 0], aim); // all of it, about the mark
+        const pivot = put(about0, drawn).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);
+        const placed = times(move(pivot), about0);
         const suffix = up.suffix + (part.marks.length > 1 ? m : '');
-        const frame = times(up.matrix, move(pivot));
-        const at = { parent: up.id, mark: m, pivot };
+        const frame = times(up.matrix, placed);
+        const at = { parent: up.id, mark: m, pivot, aim };
         if (!part.mirror) {
-          add({ ...at, suffix, flipped: up.flipped, frame, matrix: matrix(frame) });
+          add({ ...at, suffix, flipped: up.flipped, frame, matrix: turned(frame) });
           continue;
         }
-        if (up.flipped || !same(up.matrix.slice(0, 4), [1, 0, 0, up.matrix[3]])) fail(part, `${up.id} is not in the middle: nothing to mirror about`);
-        const over = flip(-up.matrix[3]);
-        const other = times(up.matrix, times(over, move(pivot)));
-        add({ ...at, suffix: `${suffix}R`, flipped: false, frame, matrix: matrix(frame) });
-        add({ ...at, suffix: `${suffix}L`, flipped: true, pivot: put(over, pivot), frame: other, matrix: matrix(other) });
+        const over = flip(from.across);
+        const other = times(up.matrix, times(over, placed));
+        add({ ...at, suffix: `${suffix}R`, flipped: up.flipped, frame, matrix: turned(frame) });
+        add({ ...at, suffix: `${suffix}L`, flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other) });
       }
     }
   }
@@ -151,7 +173,7 @@ export function resolve(model) {
   const low = Math.min(...parts.flatMap(cornersOf).map((p) => p[1]));
   const lift = move([0, -low, 0]);
   for (const p of parts) [p.frame, p.matrix] = [times(lift, p.frame), times(lift, p.matrix)];
-  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, parts, moves: movesOf(model, known) };
+  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, build: model.build, parts, moves: movesOf(model, known) };
 }
 
 function movesOf(model, known) {
@@ -165,15 +187,20 @@ function movesOf(model, known) {
         const info = known.get(s.part) ?? no(`there is no ${s.part}`);
         if (s.copy && !info.copies.some((c) => c.suffix === s.copy)) no(`there is no ${s.part}:${s.copy}`);
         const j = info.part.joints.find((o) => o.kind === s.joint) ?? no(`${s.part} does not ${s.joint}`);
-        if (s.to < j.min || s.to > j.max) no(`${s.part} ${s.joint} ${s.to} is out of ${j.min}..${j.max}`);
+        if (!allows(j, s.to)) no(`${s.part} ${s.joint} ${s.to} is out of ${j.min}..${j.max}`);
       }
     }
     return { name: m.name, seconds: m.seconds, keys: m.keys.map(({ line, ...k }) => k) };
   });
 }
 
+// The angle a piece is turned by where the reader is left to choose: the first told.
+export const turnOf = ([t]) => (typeof t === 'number' ? t : Math.min(t.max, Math.max(t.min, 0)));
+
 // The corners of every box of a copy, at rest, in the model.
-export const boxesOf = (copy) => [...copy.cells, ...copy.pieces].map((b) => ({
-  box: b, corners: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => put(copy.matrix, b.at.map((v, i) => v + ((n >> i) & 1 ? 0.5 : -0.5) * b.size[i]))),
-}));
+export const boxesOf = (copy) => [...copy.cells, ...copy.pieces].map((box) => {
+  const angle = box.turn ? turnOf(box.turn) : 0;
+  const m = angle ? times(copy.matrix, times(move(box.at), about(DIRS[box.studs[0]].map((v) => -v), angle))) : times(copy.matrix, move(box.at));
+  return { box, corners: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => put(m, box.size.map((v, i) => ((n >> i) & 1 ? 0.5 : -0.5) * v))) };
+});
 const cornersOf = (copy) => boxesOf(copy).flatMap((b) => b.corners);

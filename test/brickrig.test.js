@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { read, toLdraw, toSvg } from '../src/index.js';
 import { put } from '../src/matrix.js';
+import { compare } from './omr/compare.mjs';
 
 const here = new URL('../examples/', import.meta.url);
 const example = (name) => readFileSync(new URL(name, here), 'utf8');
@@ -15,7 +16,7 @@ for (const name of readdirSync(here).filter((f) => f.endsWith('.brickrig'))) {
   test(`${name} reads without a warning`, () => {
     const { rig, warnings } = read(example(name));
     assert.deepEqual(warnings, []);
-    assert.match(toLdraw(rig), /\r\n1 7 /);
+    assert.match(toLdraw(rig), /\r\n1 \d+ /);
     assert.equal(toSvg(rig), example(name.replace('.brickrig', '.svg')));
   });
 }
@@ -82,17 +83,50 @@ const errors = {
   'a parent that is not there': [`${ROOT}part arm on leg 1\n  =\n  @#\n`, /no leg before/],
   'a letter without a legend': ['part body\n  =\n  #K\n', /what K is/],
   'a rest out of its limits': [`${ROOT}part arm on body 1\n  lift 0..20 rest 30\n  =\n  @#\n`, /line 8: lift: rest 30/],
-  'an @ held on two sides': [`${ROOT}part arm on body 1\n  =\n  #@#\n`, /several sides/],
-  'a mirror off the middle': [`${ROOT}part arm on body 1 mirror\n  =\n  @#1\npart hand on arm 1 mirror\n  =\n  @#\n`, /hand: arm:R is not in the middle|nothing to mirror/],
+  'an @ in the middle of it': [`${ROOT}part arm on body 1\n  =\n  #@#\n`, /nothing tells which way/],
+  'an angle that is not in the list': [`${ROOT}part arm on body 1\n  lift 0|45 rest 30\n  =\n  @#\n`, /rest 30/],
+  'o for a piece': ['part body\n  o: 3005\n  =\n  #\n', /o is a turning point/],
   'a move past its limits': [`${ROOT}part arm on body 1\n  lift 0..20\n  =\n  @#\nmove up\n  0 arm lift 40\n`, /line \d+: up: arm lift 40 is out/],
 };
 for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
 
-const warned = {
+const slips = {
   'a mark for nothing': [ROOT, /nothing is on its mark 1/],
+  'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
+};
+for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
+
+const warned = {
   'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
   'a hinge that turns two ways': [`${ROOT}part arm on body 1 by hinge\n  lift 0..20 swing 0..20\n  =\n  @#\n`, /held by hinge/],
   'one part in another': [`${ROOT}part arm on body 1\n  =\n  ##@\n`, /goes into/],
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
-for (const [name, [text, message]] of Object.entries(warned)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
+for (const [name, [text, message]] of Object.entries(warned)) {
+  test(`only where the build is real, warned of: ${name}`, () => {
+    const told = (build) => read(model(`  build ${build}\n${text}`)).warnings.some((w) => message.test(w.message));
+    assert.deepEqual([told('free'), told('real')], [false, true]);
+  });
+}
+
+for (const [ours, theirs, pieces] of [['scorpion', '7269-scorpion', 37], ['robot', '7910-robot', 25]]) {
+  test(`${ours}: the real set, piece for piece`, () => {
+    const got = compare(toLdraw(read(example(`${ours}.brickrig`)).rig), readFileSync(new URL(`omr/${theirs}.mpd`, import.meta.url), 'utf8'));
+    assert.deepEqual({ ...got, off: Math.round(got.off * 100), turned: Math.round(got.turned * 100) }, { pieces, missing: [], extra: [], off: 0, turned: 0, color: 0 });
+  });
+}
+
+test('free cells are filled with what they may be, crossed from a layer to the next', () => {
+  const lines = (legend) => toLdraw(read(model(`part body\n  ${legend}\n  =\n  ####\n  ####\n  ####\n  ####\n  =\n  ####\n  ####\n  ####\n  ####\n`)).rig).split('\r\n').filter((l) => l[0] === '1');
+  const two = lines('#: 3001 color red|blue');
+  assert.equal(two.length, 4);
+  assert.ok(two.every((l) => l.startsWith('1 4 ') && l.endsWith(' 3001.dat')));
+  assert.notEqual(two[0].split(' ')[5], two[3].split(' ')[5]);
+  assert.equal(lines('#: 3003').length, 8);
+  assert.equal(lines('#: 3003|*').length, 8);
+});
+
+test('mirrored on what is itself on the left: two claws on each arm', () => {
+  const { rig } = read(model(`${ROOT}part arm on body 1 mirror\n  =\n  @##\n  .#1\npart claw on arm 1 mirror\n  swing 20\n  =\n  @\n  #\n`));
+  assert.deepEqual(rig.parts.filter((p) => p.part === 'claw').map((p) => p.id), ['claw:RR', 'claw:RL', 'claw:LR', 'claw:LL']);
+});

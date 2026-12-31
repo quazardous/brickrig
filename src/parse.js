@@ -20,50 +20,83 @@ const NAME = /^[a-z][a-z0-9_]*$/i;
 const number = (text, line) => (NUMBER.test(text ?? '') ? Number(text) : fail(line, `a number was expected, not "${text ?? ''}"`));
 const words = (text) => text.trim().split(/\s+/).filter(Boolean);
 
-// `swing -35..35 rest 0`, `lift 30`: several may share a line.
+const choice = (text, line, one) => {
+  const list = (text ?? '').split('|');
+  if (list.includes('')) fail(line, `something was expected, not "${text ?? ''}"`);
+  return list.map((t) => (t === '*' ? t : one(t, line)));
+};
+const span = (text, line) => {
+  const [a, b] = text.split('..').map((t) => number(t, line));
+  if (b < a) fail(line, `${a} is over ${b}`);
+  return b === undefined ? a : { min: a, max: b };
+};
+const direction = (text, line) => (DIRS[text] ? text : fail(line, `"${text}" is no direction (${Object.keys(DIRS).join(', ')})`));
+// An LDraw code, #rrggbb, or a word for the host.
+const color = (text, line) => (NUMBER.test(text) ? Number(text) : NAME.test(text) || /^#[0-9a-f]{6}$/i.test(text) ? text : fail(line, `"${text}" is no color`));
+// `up 0.1 back 1`, to x, y, z.
+function offset(list, line) {
+  const out = [0, 0, 0];
+  if (!DIRS[list[0]]) direction(list[0] ?? '', line);
+  while (DIRS[list[0]]) {
+    const d = DIRS[list.shift()];
+    const n = number(list.shift(), line);
+    d.forEach((v, i) => { out[i] += v * n; });
+  }
+  return out;
+}
+
+// `swing -35..35 rest 0`, `lift 30`, `lift 0|45|90`, `twist *`: several may share a line.
 function joints(list, line) {
   const out = [];
   while (list.length) {
     const kind = list.shift();
     if (!JOINTS.includes(kind)) fail(line, `"${kind}" is no joint (${JOINTS.join(', ')})`);
-    const range = list.shift() ?? '';
-    const [a, b] = range.split('..');
-    const [min, max] = [number(a, line), number(b ?? a, line)];
-    if (min > max) fail(line, `${kind}: ${min} is over ${max}`);
-    let rest = Math.min(max, Math.max(min, 0));
-    if (list[0] === 'rest') {
-      list.shift();
-      rest = number(list.shift(), line);
+    const said = list.shift() ?? '';
+    const j = { kind };
+    if (said === '*') [j.min, j.max] = [-180, 180];
+    else if (said.includes('|')) {
+      j.only = said.split('|').map((t) => number(t, line));
+      [j.min, j.max] = [Math.min(...j.only), Math.max(...j.only)];
+    } else {
+      const s = span(said, line);
+      [j.min, j.max] = s.max === undefined ? [s, s] : [s.min, s.max];
     }
-    if (rest < min || rest > max) fail(line, `${kind}: rest ${rest} is out of ${min}..${max}`);
-    out.push({ kind, min, max, rest });
+    j.rest = Math.min(j.max, Math.max(j.min, 0));
+    if (j.only && !j.only.includes(j.rest)) [j.rest] = j.only;
+    while (list[0] === 'rest' || list[0] === 'step') j[list.shift()] = number(list.shift(), line);
+    if (!allows(j, j.rest)) fail(line, `${kind}: rest ${j.rest} is out of ${said}`);
+    out.push(j);
   }
   return out;
 }
+export const allows = (j, angle) => angle >= j.min && angle <= j.max && (!j.only || j.only.includes(angle));
 
-// `K: 15070 points front studs up color 4`
+// `K: 15070 points front studs up color 4`, `#: 3001|3003 color 4|14`, `1: A aim 45`
 function piece(text, line) {
-  const [name, ...list] = words(text);
-  if (!name) fail(line, 'a piece was expected after ":"');
-  const out = { name, points: null, studs: 'up' };
+  const list = words(text);
+  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: 0 };
+  if (!list.length) fail(line, 'something was expected after ":"');
+  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
+  const every = (l) => (l.includes('*') ? [...new Set([...l.filter((v) => v !== '*'), ...Object.keys(DIRS)])] : l);
   while (list.length) {
     const key = list.shift();
-    const value = list.shift();
-    if (key === 'points' || key === 'studs') {
-      if (!DIRS[value]) fail(line, `${key}: "${value ?? ''}" is no direction (${Object.keys(DIRS).join(', ')})`);
-      out[key] = value;
-    } else if (key === 'color') out.color = number(value, line);
-    else fail(line, `"${key}" says nothing of a piece (points, studs, color)`);
+    if (key === 'points' || key === 'studs') out[key] = every(choice(list.shift(), line, direction));
+    else if (key === 'turn') out.turn = choice(list.shift(), line, span).map((t) => (t === '*' ? { min: -180, max: 180 } : t));
+    else if (key === 'color') out.color = choice(list.shift(), line, color);
+    else if (key === 'shift') out.shift = offset(list, line);
+    else if (key === 'aim') out.aim = number(list.shift(), line);
+    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, color, shift, aim)`);
   }
-  out.points ??= out.studs === 'front' || out.studs === 'back' ? 'down' : 'front';
-  if (DIRS[out.points].some((v, i) => v && DIRS[out.studs][i])) fail(line, `a piece cannot point ${out.points} with its studs ${out.studs}`);
+  out.points ??= [out.studs[0] === 'front' || out.studs[0] === 'back' ? 'down' : 'front'];
+  if (!out.points.some((p) => square(p, out.studs[0]))) fail(line, `a piece cannot point ${out.points[0]} with its studs ${out.studs[0]}`);
   return out;
 }
+export const square = (a, b) => !DIRS[a].some((v, i) => v && DIRS[b][i]);
 
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], mirror: false, by: null, role: null, color: null, joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, marks: [], mirror: false, by: null, role: null, color: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -98,7 +131,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, info: {}, gait: null, legend: {}, parts: [], moves: [] };
+  const model = { version: VERSION, name: null, build: 'free', color: null, info: {}, gait: null, legend: {}, parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -130,14 +163,20 @@ export function parse(text) {
     }
     const s = bare.trim();
     if (!block) fail(line, 'this belongs to nothing');
-    const legend = s.match(/^([A-Za-z1-9]):\s*(.*)$/);
+    const legend = s.match(/^([A-Za-z1-9#]):\s*(.*)$/);
     if (legend && !block.keys) {
+      if (legend[1] === 'o') fail(line, 'o is a turning point: take another letter');
       (block === 'model' ? model : block).legend[legend[1]] = piece(legend[2], line);
       return;
     }
     if (block === 'model') {
       const [k, ...v] = words(s);
       if (k === 'gait') model.gait = v.join(' ');
+      else if (k === 'color') model.color = choice(v[0], line, color);
+      else if (k === 'build') {
+        if (v[0] !== 'free' && v[0] !== 'real') fail(line, 'build is free or real');
+        [model.build] = v;
+      }
       else model.info[k] = v.join(' ').replace(/^"(.*)"$/, '$1');
       return;
     }
@@ -156,7 +195,12 @@ export function parse(text) {
     }
     const list = words(s);
     if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
-    else if (list[0] === 'color') block.color = number(list[1], line);
+    else if (list[0] === 'color') block.color = choice(list[1], line, color);
+    else if (list[0] === 'shift' || list[0] === 'pivot') {
+      const what = list.shift();
+      block[what] = offset(list, line);
+      if (list.length) fail(line, `"${list[0]}" was not expected after ${what}`);
+    }
     else for (const j of joints(list, line)) {
       if (block.joints.some((o) => o.kind === j.kind)) fail(line, `${j.kind} is given twice`);
       block.joints.push(j);

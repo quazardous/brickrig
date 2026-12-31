@@ -2,12 +2,21 @@
 
 import { cross, mean } from './matrix.js';
 import { boxesOf } from './resolve.js';
+import { colorOf } from './ldraw.js';
+import { LOOK } from './pieces.js';
 
 const [TURN, TILT] = [35, 32].map((d) => (d * Math.PI) / 180);
 const FACES = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
-const HUES = [28, 205, 48, 0, 150, 280, 95, 330];
+const HUES = ['#d9925c', '#5f9fcf', '#d8c060', '#d06060', '#58c088', '#a868c8', '#88c860', '#d870a8']; // a part without a color
 const minus = (a, b) => a.map((v, i) => v - b[i]);
 const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
+
+const toneOf = (list) => {
+  if (!list || list[0] === '*') return null;
+  const c = colorOf(list);
+  return typeof c === 'number' ? LOOK[c] ?? null : `#${c.slice(3)}`;
+};
+const lit = (tone, light) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(tone.slice(i, i + 2), 16) * light)).toString(16).padStart(2, '0')).join('')}`;
 
 export function toSvg(rig, size = 640) {
   const eye = [Math.sin(TURN) * Math.cos(TILT), Math.sin(TILT), Math.cos(TURN) * Math.cos(TILT)];
@@ -16,17 +25,17 @@ export function toSvg(rig, size = 640) {
   const names = [...new Set(rig.parts.map((p) => p.part))];
   const faces = [];
   for (const copy of rig.parts) {
-    const hue = HUES[names.indexOf(copy.part) % HUES.length];
     for (const { box, corners } of boxesOf(copy)) {
       const middle = mean(corners);
+      const tone = toneOf(box.color) ?? HUES[names.indexOf(copy.part) % HUES.length];
       for (const f of FACES) {
         const pts = f.map((i) => corners[i]);
         const at = mean(pts);
         const out = minus(at, middle);
         const long = Math.hypot(...out);
         if (dot(out, eye) <= 1e-6) continue;
-        const light = 34 + 30 * Math.max(0, dot(out, [0.35, 0.85, 0.4]) / long);
-        faces.push({ far: dot(at, eye), pts: pts.map((p) => [dot(p, right), -dot(p, up)]), fill: `hsl(${hue} ${box.name ? 85 : 45}% ${(light - (box.name ? 12 : 0)).toFixed(0)}%)` });
+        const light = 0.62 + 0.42 * Math.max(0, dot(out, [0.35, 0.85, 0.4]) / long);
+        faces.push({ far: dot(at, eye), pts: pts.map((p) => [dot(p, right), -dot(p, up)]), fill: lit(tone, light) });
       }
     }
   }

@@ -38,14 +38,29 @@ coordinates.
 - ASCII layers are easy to read, for people and for language models, but stop at bricks
   stacked flat.
 
-brickrig joins the three: parts drawn in layers, held together by marks, with joints. It
-can name exact pieces, sideways ones included, and leaves the rest to the program that
-builds the model.
+brickrig joins the three: parts drawn in layers, held together by marks, with joints. You say
+only what matters: a piece, a choice of pieces, a color, an angle. The rest is left to the
+program that builds the model, and by default, what real bricks could not do is fine.
 
 ## Read on
 
 - [SPEC.md](SPEC.md): the whole syntax, on one page.
-- [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers.
+- [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers,
+  and two real sets.
+- [docs/simpler.md](docs/simpler.md): is it really simpler than LDraw? Counted.
+
+## Put to the test
+
+Two official sets, redone by hand in brickrig, then compared piece by piece with their models
+in the [LDraw OMR](https://library.ldraw.org/omr/sets): all 37 and all 25 pieces fall in the
+same place, the same way round, in the same color. `node --test` checks it.
+
+![The scorpion of set 7269: the original, redone exactly, redone simply; the robot of set 7910: the original, redone exactly](docs/omr.png)
+
+From left to right: the original scorpion, [redone exactly](examples/scorpion.brickrig),
+[redone simply](examples/scorpion-simple.brickrig); the original robot,
+[redone exactly](examples/robot.brickrig). Original models by Merlijn Wissink [legolijntje],
+CC BY 2.0.
 
 ## Try it
 
@@ -68,5 +83,6 @@ const { rig, warnings } = read(text);
 
 Draft 0.1. The syntax may change; ideas and models that do not fit are welcome as issues.
 
-MIT licence. LEGO® is a trademark of the LEGO Group, which does not sponsor or endorse this
+MIT licence, but for the two original models in `test/omr` (CC BY 2.0, by Merlijn Wissink) and
+what is redone from them. LEGO® is a trademark of the LEGO Group, which does not sponsor or endorse this
 project. LDraw™ is a trademark of the Estate of James Jessiman.

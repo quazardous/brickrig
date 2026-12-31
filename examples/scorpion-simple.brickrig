@@ -1,0 +1,78 @@
+brickrig 0.1
+
+; The same scorpion, as one would write it: the shapes, the joints and the colors; which
+; bricks they are is left to the reader.
+
+model scorpion
+  title "Scorpion, simply"
+  gait wave
+  color black
+
+part shell
+  O: * color orange
+  R: * color trans_red
+  1: aim 45
+  2: aim 0
+  3: aim -45
+  -
+  ..55..
+  .####3
+  .####2
+  .####1
+  .###4.
+  =
+  .####.
+  .OOOO.
+  .OOOO.
+  .OOOO.
+  .#RR#.
+  -
+  ......
+  ..OO..
+  ..OO..
+  ..OO..
+
+part leg on shell 1 2 3 mirror
+  role leg
+  swing -30..30   lift -10..60 rest 20
+  -
+  @##1
+
+part foot on leg 1
+  role leg
+  lift -120..0 rest -75
+  -
+  @####
+
+part jaw on shell 4 mirror
+  role jaw
+  swing -10..40
+  -
+  @
+  #
+  #
+
+part tail on shell 5
+  role tail
+  lift -30..90 rest 25
+  =
+  1
+  #
+  @
+
+part tail2 on tail 1
+  role tail
+  lift -30..90 rest 40
+  =
+  1
+  #
+  @
+
+part sting on tail2 1
+  role tail
+  lift -30..90 rest 40
+  S: 3040b points back color orange shift front 0.5
+  =
+  S
+  S
+  @

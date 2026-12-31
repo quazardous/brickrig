@@ -1,0 +1,152 @@
+brickrig 0.1
+
+; Set 7269 redone, piece for piece, from the LDraw model by Merlijn Wissink [legolijntje]
+; in the LDraw Official Model Repository (CC BY 2.0, see test/omr).
+
+model scorpion
+  title "Scorpion"
+  gait wave
+  color black
+
+part shell
+  P: 3031
+  Q: 3022 color 71
+  R: 3020
+  S: 3020
+  T: 3022 color 71
+  U: 44301 points left              ; the jaws
+  V: 44301 points left
+  W: 44567 points back color 72     ; holds the tail
+  X: 44302 points front             ; hold the legs in the middle
+  Y: 44302 points back
+  A: 3023 points right color orange
+  B: 3023 points right color orange
+  C: 3710 color orange
+  E: 3024 color trans_red
+  F: 3024 color trans_red
+  G: 43722 points back color orange
+  H: 43723 points back color orange
+  K: 30602 points back color orange shift down 1.2    ; its LDraw origin is under it
+  L: 3023 points right color orange
+  M: 3023 points right color orange
+  N: 3023 color orange
+  1: P aim 45
+  2: P aim -45
+  3: X
+  5: W
+  -
+  .PPP2.
+  .PPPP.
+  .PPPP.
+  .PPP1.
+  -
+  ......
+  ..QQ..
+  ..QQ..
+  -
+  .RRRR.
+  .RRRR.
+  .SSSS.
+  .SSSS.
+  -
+  ..55..
+  YYTTX3
+  .BTTA.
+  .BVUA.
+  ..VU..
+  -
+  .HHGG.
+  .HHGG.
+  .HHGG.
+  .CCCC.
+  ..FE..
+  -
+  ......
+  ..KK..
+  ..KK..
+  ..ML..
+  ..ML..
+  -
+  ......
+  ..KK..
+  ..KK..
+  ..NN..
+  -
+  ......
+  ..KK..
+  ..KK..
+
+part hip on shell 1 2 mirror by stud
+  role leg
+  A: 44302
+  1: A
+  -
+  @
+  -
+  A1
+
+part leg on hip 1 by hinge
+  role leg
+  lift -90..90 step 15 rest -30
+  pivot up 0.1
+  A: 44301 points back
+  -
+  @oAA
+
+part mid_leg on shell 3 mirror by hinge
+  role leg
+  lift -90..90 step 15 rest -60
+  pivot up 0.1
+  A: 44301 points back
+  -
+  @oAA
+
+part tail1 on shell 5 by hinge
+  role tail
+  lift -90..90 step 15 rest 15
+  pivot up 0.1
+  color 72
+  A: 44302 points left
+  B: 44301 points right
+  1: B
+  -
+  A
+  A
+  o
+  @
+  -
+  1
+  B
+
+part tail2 on tail1 1 by hinge
+  role tail
+  lift -90..90 step 15 rest 30
+  pivot up 0.1
+  color 72
+  A: 44302 points left
+  B: 44301 points right
+  1: B
+  -
+  A
+  A
+  o
+  @
+  -
+  1
+  B
+
+part sting on tail2 1 by hinge
+  role tail
+  lift -90..90 step 15 rest 30
+  pivot up 0.1
+  color 72
+  A: 44302 points left
+  B: 3040b points back color orange shift front 0.5   ; its LDraw origin is in its tall half
+  -
+  A
+  A
+  o
+  @
+  =
+  B
+  B

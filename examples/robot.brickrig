@@ -1,0 +1,144 @@
+brickrig 0.1
+
+; Set 7910 redone, piece for piece, from the LDraw model by Merlijn Wissink [legolijntje]
+; in the LDraw Official Model Repository (CC BY 2.0, see test/omr).
+; All of it is built sideways: each part is drawn studs up, then turned.
+
+model robot
+  title "Robot"
+  gait biped
+  color black
+
+; Drawn lying on its back: the top of the drawing is its neck.
+part torso
+  lift 90
+  P: 3020 points right color orange
+  H: 3839b points back color white
+  N: 2540 points back color orange
+  A: 30540 points back              ; holds the left arm
+  B: 30540 points front             ; the right arm
+  C: 30540 points left              ; the left leg
+  D: 30540 points left              ; the right leg
+  F: 43722 points front color white
+  G: 43723 points front color white
+  S: 3300 points right
+  T: 2412a points front
+  1: N
+  2: B
+  3: A
+  4: D
+  -
+  .PP.
+  .PP.
+  .PP.
+  .PP.
+  -
+  .HH.
+  AABB
+  .CD.
+  .CD.
+  -
+  .11.
+  3AB2
+  .CD.
+  .C4.
+  -
+  ....
+  AABB
+  .CD.
+  .CD.
+  -
+  ....
+  FFGG
+  FFGG
+  FFGG
+  -
+  ....
+  .SS.
+  .SS.
+  .TT.
+  -
+  ....
+  .SS.
+  .SS.
+  -
+  ....
+  .SS.
+  .SS.
+
+part head on torso 1 by clip
+  role head
+  lift 45..135 rest 90
+  shift back 2.2                    ; the bar it is clipped to is out of the cells
+  pivot front 0.1 up 0.2
+  A: 3023 points left
+  C: 6019 points back color white
+  E: 6141 points left color trans_red
+  T: 2412a points left
+  -
+  .
+  .
+  A
+  A
+  -
+  @
+  o
+  C
+  E
+  -
+  .
+  .
+  T
+  T
+
+part right_arm on torso 2 by hinge
+  role arm
+  swing -90..90 step 22.5 rest 45   twist -90
+  pivot up 0.1
+  A: 44301 points back color orange
+  H: 3839b color white
+  -
+  ..HH
+  -
+  @oAA
+
+part left_arm on torso 3 by hinge
+  role arm
+  swing -90..90 step 22.5 rest -45   twist 90
+  pivot up 0.1
+  A: 44301 color orange
+  R: 4735 turn 45 color dark_bluish_grey
+  -
+  R...
+  -
+  AAo@
+
+part leg on torso 4 mirror by hinge
+  role leg
+  swing -90..90 step 22.5 rest -22.5   twist -90
+  pivot up 0.1
+  K: 30386 points right
+  1: K
+  =
+  @
+  o
+  K
+  1
+
+part foot on leg 1 by hinge
+  role leg
+  lift 0..180 step 22.5 rest 67.5   twist 90
+  shift front 1 up 0.8
+  pivot up 0.1
+  F: 30383 points back color dark_bluish_grey
+  J: 3176 shift back 0.5            ; its LDraw origin is not in its middle
+  -
+  JJ
+  JJ
+  JJ
+  -
+  FF
+  -
+  o.
+  -
+  @.
