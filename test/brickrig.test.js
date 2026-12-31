@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { read, toLdraw, toSvg } from '../src/index.js';
+import { poseOf, read, toLdraw, toSvg } from '../src/index.js';
 import { put } from '../src/matrix.js';
 import { compare } from './omr/compare.mjs';
 
@@ -103,7 +103,6 @@ for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${n
 
 const slips = {
   'a mark for nothing': [ROOT, /nothing is on its mark 1/],
-  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
 };
 for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
@@ -111,6 +110,7 @@ for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${
 const warned = {
   'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
   'a hinge that turns two ways': [`${ROOT}part arm on body 1 by hinge\n  lift 0..20 swing 0..20\n  =\n  @#\n`, /held by hinge/],
+  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'one part in another': [`${ROOT}part arm on body 1\n  =\n  @##\n  ###\n`, /goes into/],
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
@@ -141,4 +141,27 @@ test('free cells are filled with what they may be, crossed from a layer to the n
 test('mirrored on what is itself on the left: two claws on each arm', () => {
   const { rig } = read(model(`${ROOT}part arm on body 1 mirror\n  =\n  @##\n  .#1\npart claw on arm 1 mirror\n  swing 20\n  =\n  @\n  #\n`));
   assert.deepEqual(rig.parts.filter((p) => p.part === 'claw').map((p) => p.id), ['claw:RR', 'claw:RL', 'claw:LR', 'claw:LL']);
+});
+
+const ARM = `${ROOT}part arm on body 1 mirror\n  lift 0..40\n  =\n  @##1\n`;
+test('left, right: that copy only, and what hangs on it', () => {
+  const ids = (text) => read(model(text)).rig.parts.map((p) => p.id);
+  assert.deepEqual(ids(`${ARM}part big on arm 1 right\n  =\n  @##\npart small on arm 1 left\n  =\n  @#1\npart nail on small 1\n  =\n  @#\n`), ['body', 'arm:R', 'arm:L', 'big:R', 'small:L', 'nail:L']);
+  assert.throws(() => read(model(`${ROOT}part arm on body 1 left\n  =\n  @#\n`)), /on that side/);
+});
+
+test('bricks: what it is to be worth', () => {
+  const told = (n) => read(model(`  bricks ${n}\n${ROOT}part arm on body 1\n  =\n  @##\n`)).warnings.map((w) => w.message);
+  assert.deepEqual([told('10'), told('9..12')], [[], []]);
+  assert.match(told('12..14')[0], /worth 10 bricks, not 12 to 14/);
+});
+
+test('a pose: as at rest with nothing set, turned between two keys, and what hangs on it follows', () => {
+  const { rig } = read(model(`${ARM}part hand on arm 1\n  =\n  @#\nmove up\n  0 rest\n  0.5 arm lift 40\n`));
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  const at = (t) => poseOf(rig, 'up', t).parts;
+  at(0).forEach((p, i) => assert.ok(near(p.matrix, rig.parts[i].matrix), p.id));
+  const sine = (t) => at(t).find((p) => p.id === 'hand:R').matrix[4];
+  assert.ok(Math.abs(sine(0.25) - Math.sin(Math.PI / 9)) < 1e-9 && Math.abs(sine(1) - Math.sin((2 * Math.PI) / 9)) < 1e-9);
+  assert.throws(() => poseOf(rig, 'down'), /no move down/);
 });

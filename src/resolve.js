@@ -134,6 +134,7 @@ export function resolve(model) {
     const info = { part, anchor, marks, own, across: across - origin[0], copies: [] };
     known.set(part.name, info);
     const add = (o) => {
+      if (part.side && o.suffix.match(/[RL]/)?.[0] !== part.side) return;
       const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, joints, ...body, ...o };
       info.copies.push(copy);
       parts.push(copy);
@@ -171,12 +172,13 @@ export function resolve(model) {
         add({ ...at, suffix: `${suffix}L`, flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other) });
       }
     }
+    if (!info.copies.length) fail(part, `none of it is on that side: neither it nor ${part.on} is mirrored`);
   }
   // Its lowest point is on the ground.
   const low = Math.min(...parts.flatMap(cornersOf).map((p) => p[1]));
   const lift = move([0, -low, 0]);
   for (const p of parts) [p.frame, p.matrix] = [times(lift, p.frame), times(lift, p.matrix)];
-  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, build: model.build, parts, moves: movesOf(model, known) };
+  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, build: model.build, bricks: model.bricks, parts, moves: movesOf(model, known) };
 }
 
 function movesOf(model, known) {
@@ -199,6 +201,9 @@ function movesOf(model, known) {
 
 // The angle a piece is turned by where the reader is left to choose: the first told.
 export const turnOf = ([t]) => (typeof t === 'number' ? t : Math.min(t.max, Math.max(t.min, 0)));
+
+// What it is worth in 1x1 bricks; a plate is a third of one.
+export const worth = (rig) => Math.round(rig.parts.flatMap((p) => [...p.cells, ...p.pieces]).reduce((s, b) => s + (b.size[0] * b.size[1] * b.size[2]) / 1.2, 0));
 
 // The corners of every box of a copy, at rest, in the model.
 export const boxesOf = (copy) => [...copy.cells, ...copy.pieces].map((box) => {

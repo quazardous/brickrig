@@ -3,7 +3,7 @@
 
 import { HOLDS } from './parse.js';
 import { fill } from './fill.js';
-import { boxesOf, cellsOf, touch } from './resolve.js';
+import { boxesOf, cellsOf, touch, worth } from './resolve.js';
 
 const SAFE = 0.12; // studs boxes may be into each other
 const LEVEL = 0.5; // studs between the lowest and the highest foot
@@ -28,6 +28,11 @@ export function check(rig, model, real = model.build === 'real') {
     const missed = fill(rig.parts.find((o) => o.part === p.name).cells).missed;
     if (missed) say(p.name, `${missed} of its free cells cannot be filled with what they may be`);
   }
+  if (model.bricks) {
+    const [n, { min, max }] = [worth(rig), model.bricks.min === undefined ? { min: model.bricks, max: model.bricks } : model.bricks];
+    if (n < min || n > max) say(model.parts[0].name, `the model is worth ${n} bricks, not ${min === max ? min : `${min} to ${max}`}`);
+  }
+  if (!real) return out;
   // Through what it hangs on, before it turns: held on to the far side of it, most often.
   const told = new Set();
   for (const a of rig.parts) {
@@ -39,7 +44,6 @@ export function check(rig, model, real = model.build === 'real') {
     told.add(pair);
     say(a.part, `as drawn, ${a.id} goes through ${b.id}: does it hold on to the right side of it?`);
   }
-  if (!real) return out;
   for (const p of model.parts) {
     const free = p.joints.filter((j) => j.max > j.min).length;
     if (p.by && free > HOLDS[p.by]) say(p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);

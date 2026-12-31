@@ -9,6 +9,11 @@ export const times = (a, b) => {
   return out;
 };
 export const put = (m, [x, y, z]) => [0, 4, 8].map((r) => m[r] * x + m[r + 1] * y + m[r + 2] * z + m[r + 3]);
+// Back from where one of ours leads: a turn, mirrored or not, then a move.
+export const invert = (m) => {
+  const [x, y, z] = [m[3], m[7], m[11]];
+  return [0, 1, 2].flatMap((c) => [m[c], m[4 + c], m[8 + c], -(m[c] * x + m[4 + c] * y + m[8 + c] * z)]);
+};
 // About a line through the origin, right-handed, degrees.
 export const about = ([x, y, z], degrees) => {
   const a = (degrees * Math.PI) / 180;

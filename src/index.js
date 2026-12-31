@@ -6,6 +6,7 @@ export { parse, BrickrigError, VERSION } from './parse.js';
 export { resolve, PLATE } from './resolve.js';
 export { check } from './check.js';
 export { toLdraw } from './ldraw.js';
+export { poseOf } from './pose.js';
 export { toSvg } from './svg.js';
 
 // A text, read, placed and looked over. Throws a BrickrigError where it cannot be read.

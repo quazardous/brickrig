@@ -98,7 +98,7 @@ const apart = (text, line) => (number(text, line) < 0 ? fail(line, 'a gap is 0 o
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], mirror: false, by: null, role: null, color: null, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, marks: [], mirror: false, side: null, by: null, role: null, color: null, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -107,10 +107,11 @@ function partHead(list, line) {
       if (!part.marks.length) fail(line, `on which mark of ${part.on}?`);
       if (new Set(part.marks).size < part.marks.length) fail(line, 'a mark is given twice');
     } else if (key === 'mirror') part.mirror = true;
+    else if (key === 'left' || key === 'right') part.side = key === 'left' ? 'L' : 'R';
     else if (key === 'by') {
       part.by = list.shift();
       if (!(part.by in HOLDS)) fail(line, `"${part.by ?? ''}" holds nothing (${Object.keys(HOLDS).join(', ')})`);
-    } else fail(line, `"${key}" was not expected (on, mirror, by)`);
+    } else fail(line, `"${key}" was not expected (on, mirror, left, right, by)`);
   }
   return part;
 }
@@ -133,7 +134,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, info: {}, gait: null, legend: {}, parts: [], moves: [] };
+  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, bricks: null, info: {}, gait: null, legend: {}, parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -175,6 +176,7 @@ export function parse(text) {
       const [k, ...v] = words(s);
       if (k === 'gait') model.gait = v.join(' ');
       else if (k === 'gap') model.gap = apart(v[0], line);
+      else if (k === 'bricks') model.bricks = span(v[0] ?? '', line);
       else if (k === 'color') model.color = choice(v[0], line, color);
       else if (k === 'build') {
         if (v[0] !== 'free' && v[0] !== 'real') fail(line, 'build is free or real');

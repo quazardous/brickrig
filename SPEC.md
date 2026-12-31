@@ -20,7 +20,16 @@ Status: draft. Anything may change before 1.0.
 - **x** goes to the right *of the drawing*, **y** up, **z** to the front.
 - Rows are drawn from back to front, seen from above: the front is at the bottom of the
   text, so the model looks at you.
-- "Right" is always the right of the drawing. That is the creature's own left.
+- "Right" is always the right of the drawing. That is the creature's own left. Draw the right
+  side only, and never think of the other: its angles are mirrored too.
+
+```
+          back
+        .######.
+  left  .######.  right       limbs go from here:  @##
+        .#E##E.               from the left side, they go through it
+          front               eyes on the last row
+```
 - Angles are in degrees.
 
 ## 3. `model`
@@ -37,6 +46,7 @@ model ant
 |---|---|
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
 | `color COLOR` | of all that has no other (section 7) |
+| `bricks N` or `bricks MIN..MAX` | what it is to be worth in 1x1 bricks: the reader tells when it is not |
 | `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
 | `build free` | the default: **what real bricks could not do is fine** |
 | `build real` | the reader also checks that it would hold and stand (section 9) |
@@ -46,7 +56,7 @@ model ant
 ## 4. `part`
 
 ```
-part NAME [on PARENT MARK…] [mirror] [by HOLD]
+part NAME [on PARENT MARK…] [mirror] [left | right] [by HOLD]
 ```
 
 - The first part is the root: it is on nothing. The others are on a part given before.
@@ -55,7 +65,11 @@ part NAME [on PARENT MARK…] [mirror] [by HOLD]
   the middle of its parent, as that is drawn: two legs on a body, or two claws on each arm.
 - A part goes on **every copy** of its parent: one `femur on coxa 1` makes six femurs if
   there are six coxas.
-- `by HOLD` tells what holds it, and so how many ways it could turn if it were real:
+- `left` or `right` keeps the copies of that side only, still drawn as the right one. So a
+  fiddler crab has one mirrored arm and two claws: `part big on arm 1 right` and
+  `part small on arm 1 left`.
+- `by HOLD` tells what holds it, and so how many ways it could turn if it were real. Only
+  `build real` looks at it: leave it out otherwise.
   `studs` 0 · `stud` 1 · `pin` 1 · `hinge` 1 · `clip` 1 (about the bar) · `ball` 3.
   Without it, the host chooses.
 
@@ -88,7 +102,14 @@ the ground up and share their top left corner. Missing cells are empty.
 ### Holding on
 
 - `@` lies on the mark of the parent, middle on middle. If the part starts above or below
-  its `@`, it lies against that face of the mark, whatever the heights.
+  its `@`, it lies against that face of the mark, whatever the heights: the `@` may be on a
+  plate layer and the mark on a brick one. Seen from the side:
+
+```
+  drawn:   -  @        gives:   [####]    the part, on the = layer
+           =  ##                [mark]    of the parent, a brick or a plate
+```
+
 - The **way** a part goes is the side of its `@` it starts on: right, left, front, back, up or
   down. Where it touches its `@` on several sides, or not at all, it is the side most of it
   is on.
@@ -194,6 +215,8 @@ move bite 0.8s
 - Keys go from 0 to 1, over that many seconds (1 if left out).
 - `PART JOINT ANGLE` sets a joint of every copy; `PART:COPY` of one: `coxa:1R`. A copy is
   named after its marks, where there are several, then `R` or `L`.
+- To look at a pose, write a move with one key (`move ready`, then `0 arm swing 30`) and ask for its
+  picture: `brickrig svg crab.brickrig ready`; or a moment of any: `brickrig svg crab.brickrig attack 0.3`.
 - `event NAME` tells the host something happens. `rest` brings all joints back.
 - A joint keeps its angle until its next key. How it goes from one to the next is up to the
   host.
@@ -204,19 +227,18 @@ move bite 0.8s
 telling which way the part goes from it; `rest` or a key out of its limits.
 
 **Slips**, always told: a mark nothing holds on to; cells that cannot be filled with what they
-may be; a part that goes, for more than half of it, through the one it holds on to. `@##` goes to the
-right: put its mark on the right side of the parent, `mirror` makes the left one.
+may be; a model that is not worth its `bricks`.
 
 **What is not real**, told with `build real` only: cells that do not touch the rest of their
 part; more joints than its `HOLD` allows; nothing on the left for a mirrored part to hold on
-to; parts into one another at rest; feet off the ground, or something lower than the feet.
+to; parts into one another at rest, or through the one they hold on to; feet off the ground, or something lower than the feet.
 
 ## 10. The resolved model (JSON)
 
 What hosts read, if they would rather not parse the text. All in studs.
 
 ```
-{ brickrig, name, info, gait, build,
+{ brickrig, name, info, gait, build, bricks,
   parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
              pivot,          where it turns, in the frame of its parent
              joints: [ { kind, min, max, only, step, rest, axis } ],
