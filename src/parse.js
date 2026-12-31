@@ -21,6 +21,7 @@ export const RULES = {
   stand: ['number', 0.1], // studs from the lowest foot up to the rest
   feet: ['number', 0.5], // studs from the lowest to the highest
   base: [], // a claw whose flat side touches nothing
+  blind: ['number', 2], // studs an eye sees ahead of it, at rest
   crossed: [], // a right copy that starts from the left
   apart: [], // cells of a part that touch none of the others
   'no-left': [], // nothing on the left for a mirrored part to hold on to

@@ -2,6 +2,7 @@
 // RULES (parse.js), as loud as the profiles, the model and the part have them.
 
 import { DIRS, HOLDS, over } from './parse.js';
+import { put } from './matrix.js';
 import { fill } from './fill.js';
 import { boxesOf, cellsOf, touch, worth } from './resolve.js';
 
@@ -100,6 +101,21 @@ export function check(rig, model, rules) {
       return k.kind === 'claw' && !near({ at: [0, 0, 0], size: [1, 1, 1] }, 0.4) && ![...cells, ...pieces].some((b) => b !== k && near(b, 0));
     });
     if (bare.length) say('base', p.name, `${bare.length} of its claws point ${bare[0].points} with nothing behind them: they should go on from a cell`);
+  }
+  // An eye with something before it.
+  for (const a of rig.parts) {
+    const r = of('blind', a.part);
+    if (!r || out.some((o) => o.rule === 'blind' && o.part === a.part)) continue;
+    const sees = (e) => {
+      for (let far = 0.2; far <= r.value; far += 0.2) {
+        const p = put(a.matrix, e.at.map((v, i) => v + DIRS[e.points][i] * (e.size[i] / 2 + far)));
+        const by = rig.parts.find((b) => inside(b, p, 0.05));
+        if (by) return by.id;
+      }
+      return null;
+    };
+    const by = a.pieces.filter((e) => e.kind === 'eye').map(sees).find(Boolean);
+    if (by) say('blind', a.part, `at rest, ${by} is before an eye of ${a.id}`);
   }
   // Into one another at rest: what it hangs on, and the next to it there, may be.
   // Of each box, its middle and points near its corners. A part and its parent always meet

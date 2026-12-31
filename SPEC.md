@@ -309,6 +309,7 @@ and some take a number or words:
 | `feet 0.5` | a foot more than so many studs off the ground |
 | `stand 0.1` | something other than the feet nearer to the ground than so many studs: a belly on it |
 | `base` | a claw with nothing behind it, where it is flat, nor over or under it |
+| `blind 2` | an eye with something before it, nearer than so many studs |
 | `crossed` | a mirrored part drawn on the left half of what it holds on to: its two copies cross |
 | `apart` | cells that do not touch the rest of their part |
 | `no-left` | nothing on the left for a mirrored part to hold on to |
@@ -337,7 +338,7 @@ A **profile** is a set of rules with a name. A model may go by several: they add
 
 | Profile | Rules |
 |---|---|
-| `creative`, the default | `unused-variant`, `unfilled`, `crossed`, `stand`, `base` |
+| `creative`, the default | `unused-variant`, `unfilled`, `crossed`, `stand`, `base`, `blind` |
 | `tidy` | `unused-mark`, `through`, `overlap`, `feet` |
 | `solid` | `apart` and `no-left`, as errors |
 | `real` | those of the three above, and `hold`: it could be built. All but `feet`, `unused-…` and `unfilled` are errors |

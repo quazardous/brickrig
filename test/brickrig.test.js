@@ -228,3 +228,8 @@ test('it tells of legs that cross, of a belly on the ground, of claws with nothi
   const claw = (way) => told(`model m\npart b\n  K: claw points ${way}\n  =\n    .#K\n    ##.\n    .#K\n`);
   assert.deepEqual([claw('front'), claw('right')], [['base'], []]);
 });
+
+test('it tells of an eye that sees nothing', () => {
+  const told = (rows) => read(`model m\npart b\n  E: eye\n  =\n${rows.map((r) => `    ${r}\n`).join('')}`).warnings.map((w) => w.rule);
+  assert.deepEqual([told(['#', 'E']), told(['E', '#']), told(['EE'])], [[], ['blind'], []]);
+});
