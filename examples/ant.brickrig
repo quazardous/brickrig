@@ -3,7 +3,7 @@ brickrig 0.1
 model ant
   title "Ant"
   gait tripod
-  level 4
+  profile real
   E: 98138                  ; a round tile: an eye
   K: 15070 points front     ; a plate with a tooth
 

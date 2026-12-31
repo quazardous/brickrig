@@ -2,9 +2,10 @@ brickrig 0.1
 
 model chunky_crab
   title "Chunky crab"
-  profile game
+  profile creative game
   gait crawl
-  bricks 80..96
+  gap 0.2
+  rule bricks 80..96
   E: 98138 color dark_bluish_grey
   K: 15070 points front
 

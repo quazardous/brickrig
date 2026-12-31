@@ -5,23 +5,24 @@ export const JOINTS = ['swing', 'lift', 'twist'];
 export const DIRS = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1] };
 // What holds a part, and how many ways it lets it turn.
 export const HOLDS = { studs: 0, stud: 1, pin: 1, hinge: 1, clip: 1, ball: 3 };
-// What a reader looks over, by name, and from which level of likelihood on.
-export const LOUD = ['off', 'warn', 'error'];
-export const CHECKS = {
-  'unused-variant': 1, // no part it would change
-  unfilled: 1, // cells that cannot be what they may be
-  bricks: 1, // not worth what is asked for
-  profile: 1, // one the reader does not have
-  word: 1, // a role, a gait or an event its profile does not know
-  'unused-mark': 2, // nothing holds on to it
-  through: 2, // a part that crosses the one it holds on to
-  overlap: 2, // parts into one another at rest
-  feet: 2, // off the ground, or something lower
-  apart: 3, // cells of a part that touch none of the others
-  'no-left': 3, // nothing on the left for a mirrored part to hold on to
-  hold: 4, // more joints than what holds it allows
+// What a reader may look over: rules, by name; of those that take one, what sort of number or
+// words comes after, and what it is if left out.
+export const LEVELS = ['off', 'warn', 'error'];
+export const RULES = {
+  bricks: ['span', null], // what the model is to be worth
+  roles: ['words', null], // the only ones there are
+  gaits: ['words', null],
+  events: ['words', null],
+  'unused-variant': [], // no part it would change
+  unfilled: [], // cells that cannot be what they may be
+  'unused-mark': [], // nothing holds on to it
+  through: ['number', 0.5], // which share of a part may be inside the one it holds on to
+  overlap: ['number', 0.12], // studs parts may be into one another, at rest
+  feet: ['number', 0.5], // studs from the lowest to the highest
+  apart: [], // cells of a part that touch none of the others
+  'no-left': [], // nothing on the left for a mirrored part to hold on to
+  hold: [], // more joints than what holds it allows
 };
-export const HIGHEST = Math.max(...Object.values(CHECKS));
 const HEIGHT = { '=': 3, '-': 1 }; // of a layer, in plates
 
 export class BrickrigError extends Error {
@@ -114,36 +115,37 @@ const apart = (text, line) => (number(text, line) < 0 ? fail(line, 'a gap is 0 o
 
 const named = (text, line, what = 'a variant') => (NAME.test(text ?? '') ? text : fail(line, `"${text ?? ''}" cannot name ${what}`));
 
-// `check through off, feet error`
-function louder(text, line) {
-  return Object.fromEntries(text.split(',').map(words).map(([name, level, more]) => {
-    if (!CHECKS[name]) fail(line, `"${name ?? ''}" is no check (${Object.keys(CHECKS).join(', ')})`);
-    if (!LOUD.includes(level) || more) fail(line, `${name} is ${LOUD.join(', ')}`);
-    return [name, level];
+// `rule through warn 0.7, overlap off, roles arm leg`: only what is said.
+function rules(text, line) {
+  return Object.fromEntries(text.split(',').map(words).map(([name, ...list]) => {
+    if (!RULES[name]) fail(line, `"${name ?? ''}" is no rule (${Object.keys(RULES).join(', ')})`);
+    const [sort] = RULES[name];
+    const out = {};
+    if (LEVELS.includes(list[0])) out.level = list.shift();
+    if (list.length) {
+      if (!sort || (sort !== 'words' && list.length > 1)) fail(line, `"${list.join(' ')}" was not expected after ${name}`);
+      out.value = sort === 'words' ? list : sort === 'span' ? span(list[0], line) : number(list[0], line);
+    }
+    return [name, out];
   }));
 }
-
-// What a model and a profile may both say.
-function common(into, k, v, line) {
-  if (k === 'check') Object.assign(into.checks, louder(v.join(' '), line));
-  else if (k === 'gap') into.gap = apart(v[0], line);
-  else if (k === 'bricks') into.bricks = span(v[0] ?? '', line);
-  else if (k === 'level') {
-    into.level = number(v[0], line);
-    if (!Number.isInteger(into.level) || into.level < 0 || into.level > HIGHEST) fail(line, `a level is 0 to ${HIGHEST}`);
-  } else return false;
-  return true;
+// Those told first, then the others over them. One that is named is a warning, unless told.
+export function over(first, then) {
+  const out = { ...first };
+  for (const [name, said] of Object.entries(then)) out[name] = { level: 'warn', value: RULES[name][1], ...first[name], ...said };
+  return out;
 }
 
-// `profile game`, then lines: what a kind of program asks of models, and the words it knows.
+// `profile game`, then `with creative` and `rule …`: rules that go together, by a name.
 export function parseProfile(text) {
-  const out = { name: null, level: null, checks: {}, gap: null, bricks: null, knows: {} };
+  const out = { name: null, with: [], rules: {} };
   text.split(/\r?\n/).forEach((raw, i) => {
     const [k, ...v] = words(raw.replace(/;.*$/, ''));
     if (!k) return;
     if (k === 'profile' && !out.name) out.name = named(v[0], i + 1, 'a profile');
-    else if (k === 'knows' && ['role', 'gait', 'event'].includes(v[0])) out.knows[v[0]] = [...(out.knows[v[0]] || []), ...v.slice(1)];
-    else if (!common(out, k, v, i + 1)) fail(i + 1, `"${k}" was not expected in a profile (level, check, gap, bricks, knows role|gait|event)`);
+    else if (k === 'with') out.with.push(...v.map((n) => named(n, i + 1, 'a profile')));
+    else if (k === 'rule') out.rules = over(out.rules, rules(v.join(' '), i + 1));
+    else fail(i + 1, `"${k}" was not expected in a profile (with, rule)`);
   });
   if (!out.name) fail(1, 'a profile needs its name');
   return out;
@@ -152,7 +154,7 @@ export function parseProfile(text) {
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, checks: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, rules: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -205,7 +207,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, level: null, profile: null, color: null, gap: null, bricks: null, checks: {}, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
+  const model = { version: VERSION, name: null, profiles: [], rules: {}, color: null, gap: 0, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -253,11 +255,12 @@ export function parse(text) {
     }
     if (block === 'model') {
       const [k, ...v] = words(s);
-      if (common(model, k, v, line)) return;
-      if (k === 'gait') model.gait = v.join(' ');
-      else if (k === 'profile') model.profile = named(v[0], line, 'a profile');
+      if (k === 'rule') model.rules = over(model.rules, rules(v.join(' '), line));
+      else if (k === 'gap') model.gap = apart(v[0], line);
+      else if (k === 'gait') model.gait = v.join(' ');
+      else if (k === 'profile') model.profiles.push(...v.map((n) => named(n, line, 'a profile')));
       else if (k === 'color') model.color = choice(v[0], line, color);
-      else if (k === 'build') fail(line, `build is now a level, 0 to ${HIGHEST}: "level 1" for free, "level ${HIGHEST}" for real`);
+      else if (k === 'build') fail(line, 'build is now a profile: "profile creative" for free, "profile real" for real');
       else model.info[k] = v.join(' ').replace(/^"(.*)"$/, '$1');
       return;
     }
@@ -275,7 +278,7 @@ export function parse(text) {
       return;
     }
     const list = words(s);
-    if (list[0] === 'check') Object.assign(block.checks, louder(list.slice(1).join(' '), line));
+    if (list[0] === 'rule') Object.assign(block.rules, rules(list.slice(1).join(' '), line));
     else if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
     else if (list[0] === 'use') block.use.push(...list.slice(1).map((r) => named(r, line)));
     else if (list[0] === 'gap') block.gap = apart(list[1], line);

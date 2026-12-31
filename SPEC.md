@@ -44,13 +44,11 @@ model ant
 
 | Line | Meaning |
 |---|---|
-| `check NAME LEVEL, …` | how loud a check is (section 9); in a part, for that part |
+| `rule NAME …` | how loud a rule is, and what it asks for (section 9); in a part, for that part |
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
 | `color COLOR` | of all that has no other (section 7) |
-| `bricks N` or `bricks MIN..MAX` | what it is to be worth in 1x1 bricks: the reader tells when it is not |
 | `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
-| `level N` | how likely it is to be, 0 to 4 (section 9). 1 by default: **what real bricks could not do is fine** |
-| `profile NAME` | what it is for: `game`, `set`, or one of the program that reads it (section 9) |
+| `profile NAME…` | which rules it goes by (section 9). `creative` by default: **what real bricks could not do is fine** |
 | `X: …` | legend for all parts (section 6) |
 | any other word | free information, kept as text (`title`, `author`, `speed`…) |
 
@@ -70,7 +68,7 @@ part NAME [on PARENT MARK[:VARIANT…]…] [mirror] [left | right] [by HOLD]
   fiddler crab has one mirrored arm and two claws: `part big on arm 1 right` and
   `part small on arm 1 left`.
 - `by HOLD` tells what holds it, and so how many ways it could turn if it were real. Only
-  level 4 looks at it: leave it out below.
+  the rule `hold` looks at it: leave it out where you do not go by that one.
   `studs` 0 · `stud` 1 · `pin` 1 · `hinge` 1 · `clip` 1 (about the bar) · `ball` 3.
   Without it, the host chooses.
 
@@ -247,34 +245,66 @@ move bite 0.8s
 
 ## 9. What a reader checks
 
-**Errors**, the model cannot be placed: unknown part, mark, letter or joint; no `@`, or no
+**It cannot be read**, the reader stops: an unknown part, mark, letter or joint; no `@`, or no
 telling which way the part goes from it; `rest` or a key out of its limits.
 
-**Checks**, as a linter's rules: it reads, but may not be what was meant, or could not be. Each has a
-name, and is `off`, `warn` or `error` (the reader then fails).
+**Rules**, as a linter's: it reads, but may not be what was meant, or could not be. Each has a name, is
+`off`, `warn` (it may be meant) or `error` (it is not to be: the reader still gives the model, and says it failed),
+and some take a number or words:
 
-### Levels
+| Rule | Tells of |
+|---|---|
+| `bricks N` or `bricks MIN..MAX` | a model that is not worth that many 1x1 bricks |
+| `roles NAME…`, `gaits NAME…`, `events NAME…` | a word that is not among these |
+| `unused-variant` | a line of a variant that changes nothing |
+| `unfilled` | cells that cannot be filled with what they may be |
+| `unused-mark` | a mark nothing holds on to |
+| `through 0.5` | a part more than that share of which is inside the one it holds on to |
+| `overlap 0.12` | parts more than so many studs into one another at rest |
+| `feet 0.5` | a foot more than so many studs off the ground, or something lower than the feet |
+| `apart` | cells that do not touch the rest of their part |
+| `no-left` | nothing on the left for a mirrored part to hold on to |
+| `hold` | more joints than its `HOLD` allows |
 
-How likely the model is asked to be. Each level adds its checks to those below, as warnings.
+`rule NAME [off|warn|error] [what it takes]`, for the model or, among the lines of a part, for that part;
+several by commas. A rule that is named is a warning, unless said; what is left out stays as it was.
 
-| Level | The model | Check | Tells of |
-|---|---|---|---|
-| 0 | reads | | |
-| 1 | is a creature, **the default** | `unused-variant` | a line of a variant that changes nothing |
-| | | `unfilled` | cells that cannot be filled with what they may be |
-| | | `bricks` | a model that is not worth its `bricks` |
-| | | `word` | a role, a gait or an event the profile does not know |
-| | | `profile` | a profile the reader does not have |
-| 2 | is tidy | `unused-mark` | a mark nothing holds on to |
-| | | `through` | a part that goes, for more than half of it, through the one it holds on to |
-| | | `overlap` | parts into one another at rest |
-| | | `feet` | feet off the ground, or something lower than the feet |
-| 3 | holds in one piece | `apart` | cells that do not touch the rest of their part |
-| | | `no-left` | nothing on the left for a mirrored part to hold on to |
-| 4 | could be built | `hold` | more joints than its `HOLD` allows |
+```
+model crab
+  profile creative tidy
+  rule through off, bricks error 80..96
+part leg on body 1 mirror
+  rule overlap 0.5
+```
 
-Level 1 is for creative rigs: what looks alive goes before what could be clicked together.
-[A chunky crab](examples/chunky-crab.brickrig) is what it is made for:
+### Profiles
+
+A **profile** is a set of rules with a name. A model may go by several: they add up, the last one wins.
+
+| Profile | Rules |
+|---|---|
+| `creative`, the default | `unused-variant`, `unfilled` |
+| `tidy` | `unused-mark`, `through`, `overlap`, `feet` |
+| `solid` | `apart` and `no-left`, as errors |
+| `real` | those of the three above, and `hold`: it could be built. All but `feet`, `unused-…` and `unfilled` are errors |
+| `game` | `roles`, `gaits` and `events`: the words of this page |
+
+A program has its own, in a text of the same kind. `with` takes those of others first:
+
+```
+profile mygame
+  with creative
+  rule bricks 30..120
+  rule roles body leg arm jaw
+  rule unused-mark error
+```
+
+The line of a part goes before that of the model, that goes before the profiles.
+
+### What `creative` is for
+
+What looks alive goes before what could be clicked together.
+[A chunky crab](examples/chunky-crab.brickrig) shows it:
 
 - the body is a thick block, more than half of all the bricks;
 - limbs are short, and **sunk into the body**: they are held deep inside it, and only their ends show;
@@ -282,46 +312,12 @@ Level 1 is for creative rigs: what looks alive goes before what could be clicked
 - a small gap, 0.2, between what bends;
 - limbs are not parallel: a variant opens them like a fan.
 
-### One by one
-
-`check` sets some apart from the level, for the model or, among the lines of a part, for that part:
-
-```
-model robot
-  level 2
-  check through off, unused-mark error
-part leg on body 1 mirror
-  check overlap off
-```
-
-### Profiles
-
-What a kind of program asks of models, and the words it knows. Two come with the reader:
-
-- `game`: level 1, a gap of 0.2; the roles and gaits of this page.
-- `set`: level 4, no gap: a model for real bricks.
-
-A program has its own, in a text of the same kind:
-
-```
-profile mygame
-  level 2
-  gap 0.3
-  bricks 30..120
-  check through off
-  knows role body leg arm jaw
-  knows gait trot crawl
-  knows event hit
-```
-
-The line of a part goes before that of the model, that goes before the profile, that goes before the level.
-
 ## 10. The resolved model (JSON)
 
 What hosts read, if they would rather not parse the text. All in studs.
 
 ```
-{ brickrig, name, info, gait, level, profile, bricks,
+{ brickrig, name, info, gait,
   parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
              variants,       the names of its own, and of those above it
              pivot,          where it turns, in the frame of its parent

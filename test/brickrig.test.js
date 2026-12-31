@@ -14,8 +14,8 @@ const ROOT = 'part body\n  =\n  ###1\n  ###1\n';
 
 for (const name of readdirSync(here).filter((f) => f.endsWith('.brickrig'))) {
   test(`${name} reads without a warning`, () => {
-    const { rig, warnings } = read(example(name));
-    assert.deepEqual(warnings, []);
+    const { rig, errors, warnings } = read(example(name));
+    assert.deepEqual([errors, warnings], [[], []]);
     assert.match(toLdraw(rig), /\r\n1 \d+ /);
     assert.equal(toSvg(rig), example(name.replace('.brickrig', '.svg')));
   });
@@ -103,13 +103,19 @@ const errors = {
 };
 for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
 
+// All that is told of a text, errors first.
+const all = (text, more) => {
+  const { errors, warnings } = read(model(text), more);
+  return [...errors, ...warnings];
+};
+
 const slips = {
-  'a limb through its body': [`  level 2\npart body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
+  'a limb through its body': [`  profile tidy\npart body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'a variant for nothing': [`variant wide\n  leg aim 30\n${ROOT}part arm on body 1:wide\n  =\n  @#\n`, /for nothing/],
-  'a mark for nothing': [`  level 2\n${ROOT}`, /nothing is on its mark 1/],
+  'a mark for nothing': [`  profile tidy\n${ROOT}`, /nothing is on its mark 1/],
   'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
 };
-for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
+for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(all(text).some((w) => message.test(w.message))));
 
 const warned = {
   'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
@@ -118,9 +124,9 @@ const warned = {
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
 for (const [name, [text, message]] of Object.entries(warned)) {
-  test(`only from its level on, warned of: ${name}`, () => {
-    const told = (level) => read(model(`  level ${level}\n${text}`)).warnings.some((w) => message.test(w.message));
-    assert.deepEqual([told(1), told(4)], [false, true]);
+  test(`only if it is to be real, warned of: ${name}`, () => {
+    const told = (profile) => all(`  profile ${profile}\n${text}`).some((w) => message.test(w.message));
+    assert.deepEqual([told('creative'), told('real')], [false, true]);
   });
 }
 
@@ -147,24 +153,28 @@ test('mirrored on what is itself on the left: two claws on each arm', () => {
 });
 
 const ARM = `${ROOT}part arm on body 1 mirror\n  lift 0..40\n  =\n  @##1\n`;
-test('checks: a level for the model, or for one part; told by name', () => {
-  const told = (head, own = '') => read(model(`  level 2\n  check overlap off\n${head}${ROOT}part arm on body 1${own}\n  =\n  ##@1\n`)).warnings.map((w) => `${w.level} ${w.check} ${w.part}`);
+test('rules: how loud, and what they ask for, of the model or of one part', () => {
+  const told = (head, own = '') => all(`  profile tidy\n  rule overlap off\n${head}${ROOT}part arm on body 1${own}\n  =\n  ##@1\n`).map((w) => `${w.level} ${w.rule} ${w.part}`);
   assert.deepEqual(told(''), ['warn unused-mark arm']);
-  assert.deepEqual(told('  check unused-mark error, overlap warn\n'), ['error unused-mark arm', 'warn overlap arm']);
-  assert.deepEqual(told('', '\n  check unused-mark off'), []);
-  assert.throws(() => told('  check nonsense off\n'), /no check/);
-  assert.throws(() => told('  check apart loud\n'), /off, warn, error/);
+  assert.deepEqual(told('  rule unused-mark error, overlap warn\n'), ['error unused-mark arm', 'warn overlap arm']);
+  assert.deepEqual(told('  rule overlap warn 0.6\n', '\n  rule unused-mark off'), []);
+  assert.throws(() => told('  rule nonsense off\n'), /no rule/);
+  assert.throws(() => told('  rule apart loud\n'), /not expected/);
 });
 
-test('profiles: level, gap, words; the model goes before, and what is asked for before all', () => {
-  const wide = 'profile wide\n  level 2\n  gap 0.2\n  bricks 5\n  check unused-mark off\n  knows role wing\n';
-  const text = `${ROOT}part arm on body 1\n  role arm\n  lift 0..20\n  =\n  @#1\n`;
-  const { model: m, warnings } = read(model(`  profile wide\n${text}`), { profiles: { wide } });
-  assert.deepEqual([m.level, m.gap, warnings.map((w) => w.check)], [2, 0.2, ['word', 'bricks']]);
-  const over = read(model(`  profile wide\n  gap 0\n  bricks 9..10\n  check word off\n${text}`), { profiles: { wide }, level: 0 });
-  assert.deepEqual([over.model.level, over.model.gap, over.warnings], [0, 0, []]);
-  assert.deepEqual(read(model(`  profile nobody\n${ROOT}`)).warnings.map((w) => w.check), ['profile']);
-  assert.throws(() => read(model(`  level 7\n${text}`)), /0 to 4/);
+test('profiles: they add up, the model and its parts go before', () => {
+  const wide = 'profile wide\n  with tidy\n  rule bricks 5\n  rule unused-mark off\n  rule roles wing\n';
+  const text = `${ROOT}part arm on body 1\n  role arm\n  =\n  @#1\n`;
+  const told = (head, more) => all(`${head}${text}`, { profiles: { wide }, ...more }).map((w) => w.rule);
+  assert.deepEqual(told('  profile creative wide\n'), ['roles', 'bricks']);
+  assert.deepEqual(told('  profile wide\n  rule bricks 9..11, roles arm\n'), []);
+  assert.deepEqual(told('  profile wide tidy\n', { use: ['tidy'] }), ['unused-mark']);
+  assert.match(all(`  profile nobody\n${text}`)[0].message, /no profile nobody/);
+});
+
+test('an error is told apart from a warning', () => {
+  const { errors, warnings } = read(model('  profile real\n  rule unused-mark warn, apart error\npart body\n  =\n  1.#\n'));
+  assert.deepEqual([errors, warnings].map((l) => l.map((t) => t.rule)), [['apart'], ['unused-mark']]);
 });
 
 test('left, right: that copy only, and what hangs on it', () => {
@@ -174,7 +184,7 @@ test('left, right: that copy only, and what hangs on it', () => {
 });
 
 test('bricks: what it is to be worth', () => {
-  const told = (n) => read(model(`  bricks ${n}\n${ROOT}part arm on body 1\n  =\n  @##\n`)).warnings.map((w) => w.message);
+  const told = (n) => all(`  rule bricks ${n}\n${ROOT}part arm on body 1\n  =\n  @##\n`).map((w) => w.message);
   assert.deepEqual([told('10'), told('9..12')], [[], []]);
   assert.match(told('12..14')[0], /worth 10 bricks, not 12 to 14/);
 });

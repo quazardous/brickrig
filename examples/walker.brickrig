@@ -3,7 +3,7 @@ brickrig 0.1
 model walker
   title "Two-legged walker"
   gait biped
-  level 4
+  profile real
   E: 98138 studs front
 
 part torso

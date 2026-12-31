@@ -1,17 +1,31 @@
-// Those a reader comes with. A program that builds models has its own.
+// Rules that go together. A program that builds models adds its own.
 
+import { over, parseProfile } from './parse.js';
+
+export const DEFAULT = 'creative';
 export const PROFILES = {
-  game: `
-profile game
-  level 1
-  gap 0.2
-  knows role body head arm leg foot jaw tail wing antenna weapon
-  knows gait biped trot tripod wave crawl hover
-  knows event hit step
-`,
-  set: `
-profile set
-  level 4
-  gap 0
-`,
+  creative: 'profile creative\n  rule unused-variant, unfilled',
+  tidy: 'profile tidy\n  rule unused-mark, through, overlap, feet',
+  solid: 'profile solid\n  rule apart error, no-left error',
+  real: 'profile real\n  with creative tidy solid\n  rule through error, overlap error, hold error',
+  game: `profile game
+  rule roles body head arm leg foot jaw tail wing antenna weapon
+  rule gaits biped trot tripod wave crawl hover
+  rule events hit step`,
 };
+
+// The rules of all these together, and the names of those there are not. all: texts, by name.
+export function gather(names, all) {
+  const [seen, missing] = [new Set(), []];
+  const add = (rules, name) => {
+    if (seen.has(name)) return rules;
+    seen.add(name);
+    if (!all[name]) {
+      missing.push(name);
+      return rules;
+    }
+    const p = parseProfile(all[name]);
+    return over(p.with.reduce(add, rules), p.rules);
+  };
+  return { rules: names.reduce(add, {}), missing };
+}

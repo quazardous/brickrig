@@ -1,5 +1,5 @@
-import { parse, parseProfile } from './parse.js';
-import { PROFILES } from './profiles.js';
+import { over, parse } from './parse.js';
+import { DEFAULT, gather, PROFILES } from './profiles.js';
 import { resolve } from './resolve.js';
 import { check } from './check.js';
 
@@ -12,16 +12,16 @@ export { toSvg } from './svg.js';
 
 export { PROFILES } from './profiles.js';
 
-// A text, read, placed and looked over. Throws a BrickrigError where it cannot be read.
-// profiles: their texts, by name, more than those above; profile, level: over what the model says.
-export function read(text, { profiles = {}, profile = null, level = null } = {}) {
+// A text, read, placed and looked over. Throws a BrickrigError where it cannot be read;
+// errors: it can, but goes against a rule; warnings: it may.
+// profiles: texts of more of them, by name; use: these, in place of those the model names.
+export function read(text, { profiles = {}, use = null } = {}) {
   const model = parse(text);
-  model.profile = profile ?? model.profile;
-  const own = { ...PROFILES, ...profiles }[model.profile];
-  const wants = own ? parseProfile(own) : null;
-  model.level = level ?? model.level ?? wants?.level ?? 1;
-  model.gap ??= wants?.gap ?? 0;
-  model.bricks ??= wants?.bricks ?? null;
+  const names = use ?? (model.profiles.length ? model.profiles : [DEFAULT]);
+  const { rules, missing } = gather(names, { ...PROFILES, ...profiles });
   const rig = resolve(model);
-  return { model, rig, warnings: check(rig, model, wants) };
+  const none = missing.map((name) => ({ rule: null, level: 'warn', part: model.name, message: `there is no profile ${name} here`, line: 1 }));
+  const told = [...none, ...check(rig, model, over(rules, model.rules))];
+  const [errors, warnings] = ['error', 'warn'].map((level) => told.filter((t) => t.level === level));
+  return { model, rig, errors, warnings };
 }

@@ -206,7 +206,7 @@ export function resolve(model) {
   const low = Math.min(...parts.flatMap(cornersOf).map((p) => p[1]));
   const lift = move([0, -low, 0]);
   for (const p of parts) [p.frame, p.matrix] = [times(lift, p.frame), times(lift, p.matrix)];
-  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, level: model.level, profile: model.profile, bricks: model.bricks, parts: parts.map((p) => ({ ...p, variants: p.variants.map((r) => r.name) })), moves: movesOf(model, known) };
+  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, parts: parts.map((p) => ({ ...p, variants: p.variants.map((r) => r.name) })), moves: movesOf(model, known) };
 }
 
 function movesOf(model, known) {
