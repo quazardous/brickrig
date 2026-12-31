@@ -5,20 +5,23 @@ export const JOINTS = ['swing', 'lift', 'twist'];
 export const DIRS = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1] };
 // What holds a part, and how many ways it lets it turn.
 export const HOLDS = { studs: 0, stud: 1, pin: 1, hinge: 1, clip: 1, ball: 3 };
-// What a reader looks over, by name, and how loud it is about it: in any build, in a real one.
-export const LEVELS = ['off', 'warn', 'error'];
+// What a reader looks over, by name, and from which level of likelihood on.
+export const LOUD = ['off', 'warn', 'error'];
 export const CHECKS = {
-  'unused-mark': ['warn', 'warn'], // nothing holds on to it
-  'unused-variant': ['warn', 'warn'], // no part it would change
-  unfilled: ['warn', 'warn'], // cells that cannot be what they may be
-  bricks: ['warn', 'warn'], // not worth what the model says
-  through: ['warn', 'warn'], // a part that crosses the one it holds on to
-  overlap: ['off', 'warn'], // parts into one another at rest
-  apart: ['off', 'warn'], // cells of a part that touch none of the others
-  hold: ['off', 'warn'], // more joints than what holds it allows
-  'no-left': ['off', 'warn'], // nothing on the left for a mirrored part to hold on to
-  feet: ['off', 'warn'], // feet off the ground, or something lower
+  'unused-mark': 1, // nothing holds on to it
+  'unused-variant': 1, // no part it would change
+  unfilled: 1, // cells that cannot be what they may be
+  bricks: 1, // not worth what is asked for
+  profile: 1, // one the reader does not have
+  word: 1, // a role, a gait or an event its profile does not know
+  through: 1, // a part that crosses the one it holds on to
+  overlap: 2, // parts into one another at rest
+  feet: 2, // off the ground, or something lower
+  apart: 3, // cells of a part that touch none of the others
+  'no-left': 3, // nothing on the left for a mirrored part to hold on to
+  hold: 4, // more joints than what holds it allows
 };
+export const HIGHEST = Math.max(...Object.values(CHECKS));
 const HEIGHT = { '=': 3, '-': 1 }; // of a layer, in plates
 
 export class BrickrigError extends Error {
@@ -109,15 +112,41 @@ export const square = (a, b) => !DIRS[a].some((v, i) => v && DIRS[b][i]);
 
 const apart = (text, line) => (number(text, line) < 0 ? fail(line, 'a gap is 0 or more: use shift') : Number(text));
 
-const named = (text, line) => (NAME.test(text ?? '') ? text : fail(line, `"${text ?? ''}" cannot name a variant`));
+const named = (text, line, what = 'a variant') => (NAME.test(text ?? '') ? text : fail(line, `"${text ?? ''}" cannot name ${what}`));
 
 // `check through off, feet error`
-function levels(text, line) {
+function louder(text, line) {
   return Object.fromEntries(text.split(',').map(words).map(([name, level, more]) => {
     if (!CHECKS[name]) fail(line, `"${name ?? ''}" is no check (${Object.keys(CHECKS).join(', ')})`);
-    if (!LEVELS.includes(level) || more) fail(line, `${name} is ${LEVELS.join(', ')}`);
+    if (!LOUD.includes(level) || more) fail(line, `${name} is ${LOUD.join(', ')}`);
     return [name, level];
   }));
+}
+
+// What a model and a profile may both say.
+function common(into, k, v, line) {
+  if (k === 'check') Object.assign(into.checks, louder(v.join(' '), line));
+  else if (k === 'gap') into.gap = apart(v[0], line);
+  else if (k === 'bricks') into.bricks = span(v[0] ?? '', line);
+  else if (k === 'level') {
+    into.level = number(v[0], line);
+    if (!Number.isInteger(into.level) || into.level < 0 || into.level > HIGHEST) fail(line, `a level is 0 to ${HIGHEST}`);
+  } else return false;
+  return true;
+}
+
+// `profile game`, then lines: what a kind of program asks of models, and the words it knows.
+export function parseProfile(text) {
+  const out = { name: null, level: null, checks: {}, gap: null, bricks: null, knows: {} };
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const [k, ...v] = words(raw.replace(/;.*$/, ''));
+    if (!k) return;
+    if (k === 'profile' && !out.name) out.name = named(v[0], i + 1, 'a profile');
+    else if (k === 'knows' && ['role', 'gait', 'event'].includes(v[0])) out.knows[v[0]] = [...(out.knows[v[0]] || []), ...v.slice(1)];
+    else if (!common(out, k, v, i + 1)) fail(i + 1, `"${k}" was not expected in a profile (level, check, gap, bricks, knows role|gait|event)`);
+  });
+  if (!out.name) fail(1, 'a profile needs its name');
+  return out;
 }
 
 function partHead(list, line) {
@@ -176,7 +205,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, bricks: null, checks: {}, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
+  const model = { version: VERSION, name: null, level: null, profile: null, color: null, gap: null, bricks: null, checks: {}, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -224,15 +253,11 @@ export function parse(text) {
     }
     if (block === 'model') {
       const [k, ...v] = words(s);
-      if (k === 'check') Object.assign(model.checks, levels(v.join(' '), line));
-      else if (k === 'gait') model.gait = v.join(' ');
-      else if (k === 'gap') model.gap = apart(v[0], line);
-      else if (k === 'bricks') model.bricks = span(v[0] ?? '', line);
+      if (common(model, k, v, line)) return;
+      if (k === 'gait') model.gait = v.join(' ');
+      else if (k === 'profile') model.profile = named(v[0], line, 'a profile');
       else if (k === 'color') model.color = choice(v[0], line, color);
-      else if (k === 'build') {
-        if (v[0] !== 'free' && v[0] !== 'real') fail(line, 'build is free or real');
-        [model.build] = v;
-      }
+      else if (k === 'build') fail(line, `build is now a level, 0 to ${HIGHEST}: "level 1" for free, "level ${HIGHEST}" for real`);
       else model.info[k] = v.join(' ').replace(/^"(.*)"$/, '$1');
       return;
     }
@@ -250,7 +275,7 @@ export function parse(text) {
       return;
     }
     const list = words(s);
-    if (list[0] === 'check') Object.assign(block.checks, levels(list.slice(1).join(' '), line));
+    if (list[0] === 'check') Object.assign(block.checks, louder(list.slice(1).join(' '), line));
     else if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
     else if (list[0] === 'use') block.use.push(...list.slice(1).map((r) => named(r, line)));
     else if (list[0] === 'gap') block.gap = apart(list[1], line);

@@ -1,5 +1,6 @@
 // What reads well but may be a slip, or would not hold or stand if it were real. Each check
-// has a name and a level: CHECKS (parse.js), unless the model or the part says otherwise.
+// has a name, and comes with a level of likelihood (CHECKS, parse.js), unless the profile, the
+// model or the part says otherwise.
 
 import { CHECKS, HOLDS } from './parse.js';
 import { fill } from './fill.js';
@@ -18,12 +19,12 @@ const inside = (copy, p) => {
 const midOf = ({ corners }) => corners[0].map((v, i) => (v + corners[7][i]) / 2);
 const pairOf = (a, b) => [a.part, b.part].sort().join();
 
-export function check(rig, model, real = model.build === 'real') {
+export function check(rig, model, profile = null) {
   const out = [];
-const levelOf = (check, part) => part?.checks[check] ?? model.checks[check] ?? CHECKS[check][real ? 1 : 0];
+  const loud = (check, part) => part?.checks[check] ?? model.checks[check] ?? profile?.checks[check] ?? (CHECKS[check] <= model.level ? 'warn' : 'off');
   const say = (check, name, message, line = null) => {
     const part = model.parts.find((p) => p.name === name);
-    const level = levelOf(check, part);
+    const level = loud(check, part);
     if (level !== 'off') out.push({ check, level, part: name, message, line: line ?? part?.line });
   };
   for (const p of model.parts) {
@@ -36,6 +37,14 @@ const levelOf = (check, part) => part?.checks[check] ?? model.checks[check] ?? C
   for (const v of model.variants) {
     for (const s of v.sets) if (!s.used) say('unused-variant', v.name, 'this is for nothing: no part it is given to, or that hangs on one', s.line);
   }
+  const knows = (kind, word, part, line) => {
+    const list = profile?.knows[kind];
+    if (word && list && !list.includes(word)) say('word', part, `${profile.name} knows no ${kind} ${word} (${list.join(', ')})`, line);
+  };
+  if (model.profile && !profile) say('profile', model.name, `there is no profile ${model.profile} here`);
+  knows('gait', model.gait, model.name);
+  for (const p of model.parts) knows('role', p.role, p.name);
+  for (const m of model.moves) for (const k of m.keys) for (const e of k.events) knows('event', e, m.name, k.line);
   if (model.bricks) {
     const [n, { min, max }] = [worth(rig), model.bricks.min === undefined ? { min: model.bricks, max: model.bricks } : model.bricks];
     if (n < min || n > max) say('bricks', model.parts[0].name, `the model is worth ${n} bricks, not ${min === max ? min : `${min} to ${max}`}`);

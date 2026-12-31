@@ -118,9 +118,9 @@ const warned = {
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
 for (const [name, [text, message]] of Object.entries(warned)) {
-  test(`only where the build is real, warned of: ${name}`, () => {
-    const told = (build) => read(model(`  build ${build}\n${text}`)).warnings.some((w) => message.test(w.message));
-    assert.deepEqual([told('free'), told('real')], [false, true]);
+  test(`only from its level on, warned of: ${name}`, () => {
+    const told = (level) => read(model(`  level ${level}\n${text}`)).warnings.some((w) => message.test(w.message));
+    assert.deepEqual([told(1), told(4)], [false, true]);
   });
 }
 
@@ -154,6 +154,17 @@ test('checks: a level for the model, or for one part; told by name', () => {
   assert.deepEqual(told('', '\n  check unused-mark off'), []);
   assert.throws(() => told('  check nonsense off\n'), /no check/);
   assert.throws(() => told('  check apart loud\n'), /off, warn, error/);
+});
+
+test('profiles: level, gap, words; the model goes before, and what is asked for before all', () => {
+  const wide = 'profile wide\n  level 2\n  gap 0.2\n  bricks 5\n  check unused-mark off\n  knows role wing\n';
+  const text = `${ROOT}part arm on body 1\n  role arm\n  lift 0..20\n  =\n  @#1\n`;
+  const { model: m, warnings } = read(model(`  profile wide\n${text}`), { profiles: { wide } });
+  assert.deepEqual([m.level, m.gap, warnings.map((w) => w.check)], [2, 0.2, ['word', 'bricks']]);
+  const over = read(model(`  profile wide\n  gap 0\n  bricks 9..10\n  check word off\n${text}`), { profiles: { wide }, level: 0 });
+  assert.deepEqual([over.model.level, over.model.gap, over.warnings], [0, 0, []]);
+  assert.deepEqual(read(model(`  profile nobody\n${ROOT}`)).warnings.map((w) => w.check), ['unused-mark', 'profile']);
+  assert.throws(() => read(model(`  level 7\n${text}`)), /0 to 4/);
 });
 
 test('left, right: that copy only, and what hangs on it', () => {

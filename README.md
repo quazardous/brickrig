@@ -68,6 +68,8 @@ A reference reader, in JavaScript, without dependencies (Node 20 or later):
 
 ```
 node bin/brickrig.mjs check  examples/ant.brickrig    # errors and warnings, with their line
+node bin/brickrig.mjs check  examples/ant.brickrig --level 4       # could it be built?
+node bin/brickrig.mjs check  examples/ant.brickrig --profile game  # or a file of yours
 node bin/brickrig.mjs svg    examples/ant.brickrig    # a picture
 node bin/brickrig.mjs ldraw  examples/ant.brickrig    # for LeoCAD, Studio, LDView…
 node bin/brickrig.mjs json   examples/ant.brickrig    # placed, for a game or a tool

@@ -49,8 +49,8 @@ model ant
 | `color COLOR` | of all that has no other (section 7) |
 | `bricks N` or `bricks MIN..MAX` | what it is to be worth in 1x1 bricks: the reader tells when it is not |
 | `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
-| `build free` | the default: **what real bricks could not do is fine** |
-| `build real` | the reader also checks that it would hold and stand (section 9) |
+| `level N` | how likely it is to be, 0 to 4 (section 9). 1 by default: **what real bricks could not do is fine** |
+| `profile NAME` | what it is for: `game`, `set`, or one of the program that reads it (section 9) |
 | `X: …` | legend for all parts (section 6) |
 | any other word | free information, kept as text (`title`, `author`, `speed`…) |
 
@@ -70,7 +70,7 @@ part NAME [on PARENT MARK[:VARIANT…]…] [mirror] [left | right] [by HOLD]
   fiddler crab has one mirrored arm and two claws: `part big on arm 1 right` and
   `part small on arm 1 left`.
 - `by HOLD` tells what holds it, and so how many ways it could turn if it were real. Only
-  `build real` looks at it: leave it out otherwise.
+  level 4 looks at it: leave it out below.
   `studs` 0 · `stud` 1 · `pin` 1 · `hinge` 1 · `clip` 1 (about the bar) · `ball` 3.
   Without it, the host chooses.
 
@@ -250,35 +250,69 @@ move bite 0.8s
 **Errors**, the model cannot be placed: unknown part, mark, letter or joint; no `@`, or no
 telling which way the part goes from it; `rest` or a key out of its limits.
 
-**Checks**, as a linter's rules: it reads, but may not be what was meant. Each has a name and a level,
-`off`, `warn` or `error` (the reader then fails), that a model or a part may set:
+**Checks**, as a linter's rules: it reads, but may not be what was meant, or could not be. Each has a
+name, and is `off`, `warn` or `error` (the reader then fails).
+
+### Levels
+
+How likely the model is asked to be. Each level adds its checks to those below, as warnings.
+
+| Level | The model | Check | Tells of |
+|---|---|---|---|
+| 0 | reads | | |
+| 1 | says what it means | `unused-mark` | a mark nothing holds on to |
+| | | `unused-variant` | a line of a variant that changes nothing |
+| | | `unfilled` | cells that cannot be filled with what they may be |
+| | | `bricks` | a model that is not worth its `bricks` |
+| | | `through` | a part that goes, for more than half of it, through the one it holds on to |
+| | | `word` | a role, a gait or an event the profile does not know |
+| | | `profile` | a profile the reader does not have |
+| 2 | looks right | `overlap` | parts into one another at rest |
+| | | `feet` | feet off the ground, or something lower than the feet |
+| 3 | holds in one piece | `apart` | cells that do not touch the rest of their part |
+| | | `no-left` | nothing on the left for a mirrored part to hold on to |
+| 4 | could be built | `hold` | more joints than its `HOLD` allows |
+
+### One by one
+
+`check` sets some apart from the level, for the model or, among the lines of a part, for that part:
 
 ```
 model crab
+  level 2
   check through off, unused-mark error
 part leg on body 1 mirror
-  check overlap warn
+  check overlap off
 ```
 
-| Check | Tells of | `free` | `real` |
-|---|---|---|---|
-| `unused-mark` | a mark nothing holds on to | warn | warn |
-| `unused-variant` | a line of a variant that changes nothing | warn | warn |
-| `unfilled` | cells that cannot be filled with what they may be | warn | warn |
-| `bricks` | a model that is not worth its `bricks` | warn | warn |
-| `through` | a part that goes, for more than half of it, through the one it holds on to: drawn from the wrong side, or meant | warn | warn |
-| `overlap` | parts into one another at rest | off | warn |
-| `apart` | cells that do not touch the rest of their part | off | warn |
-| `hold` | more joints than its `HOLD` allows | off | warn |
-| `no-left` | nothing on the left for a mirrored part to hold on to | off | warn |
-| `feet` | feet off the ground, or something lower than the feet | off | warn |
+### Profiles
+
+What a kind of program asks of models, and the words it knows. Two come with the reader:
+
+- `game`: level 2, a gap of 0.4, limbs may go through one another; the roles and gaits of this page.
+- `set`: level 4, no gap: a model for real bricks.
+
+A program has its own, in a text of the same kind:
+
+```
+profile mygame
+  level 2
+  gap 0.3
+  bricks 30..120
+  check through off
+  knows role body leg arm jaw
+  knows gait trot crawl
+  knows event hit
+```
+
+The line of a part goes before that of the model, that goes before the profile, that goes before the level.
 
 ## 10. The resolved model (JSON)
 
 What hosts read, if they would rather not parse the text. All in studs.
 
 ```
-{ brickrig, name, info, gait, build, bricks,
+{ brickrig, name, info, gait, level, profile, bricks,
   parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
              variants,       the names of its own, and of those above it
              pivot,          where it turns, in the frame of its parent
