@@ -1,0 +1,73 @@
+brickrig 0.1
+
+model ant
+  title "Ant"
+  gait tripod
+  E: 98138                  ; a round tile: an eye
+  K: 15070 points front     ; a plate with a tooth
+
+part thorax
+  =
+  .55.
+  ###3
+  ####
+  ###2
+  ####
+  ###1
+  .44.
+
+part head on thorax 4 by ball
+  role head
+  swing -30..30   lift -20..25
+  =
+  .@@.
+  ####
+  ####
+  ###1
+  -
+  ....
+  ....
+  E..E
+
+part jaw on head 1 mirror by hinge
+  role jaw
+  swing -10..40
+  -
+  @
+  #
+  K
+
+part abdomen on thorax 5 by hinge
+  role tail
+  lift -10..40 rest 12
+  =
+  .##.
+  ####
+  ####
+  ####
+  .@@.
+
+part coxa on thorax 1 2 3 mirror by hinge
+  role leg
+  swing -35..35
+  =
+  @#1
+
+part femur on coxa 1 by hinge
+  role leg
+  lift 0..70 rest 45
+  =
+  @##1
+
+part tibia on femur 1 by hinge
+  role leg
+  lift -140..-40 rest -100
+  =
+  @#####
+
+move bite 0.8s
+  0     jaw swing 0
+  0.4   jaw swing 40, head lift 20
+  0.5   event hit
+  0.7   jaw swing -10, head lift -10
+  1     rest

@@ -1,0 +1,73 @@
+brickrig 0.1
+
+model walker
+  title "Two-legged walker"
+  gait biped
+  E: 98138 studs front
+
+part torso
+  =
+  ###3
+  ###3
+  =
+  ####
+  ####
+  =
+  ###2
+  ###2
+  =
+  .11.
+  .11.
+
+part head on torso 1 by stud
+  role head
+  twist -60..60
+  =
+  .@@.
+  .@@.
+  =
+  ####
+  ####
+  E..E
+
+part arm on torso 2 mirror by pin
+  role arm
+  lift -90..60 rest -75
+  =
+  @##1
+  @##1
+
+part fist on arm 1 by pin
+  role arm
+  lift -20..90 rest 20
+  =
+  @##
+  @##
+
+; A leg hangs down: its layers go from the ground up, so its @ is on the last one.
+part thigh on torso 3 mirror by hinge
+  role leg
+  lift -50..50 rest 15
+  =
+  1
+  1
+  =
+  #
+  #
+  =
+  @
+  @
+
+part shin on thigh 1 by hinge
+  role leg
+  lift -90..0 rest -15
+  -
+  #
+  #
+  #
+  =
+  #
+  #
+  =
+  @
+  @

@@ -1,0 +1,59 @@
+// What reads well but would not stand, hold or show well. Warnings, with the part.
+
+import { HOLDS } from './parse.js';
+import { boxesOf, cellsOf, touch } from './resolve.js';
+
+const SAFE = 0.12; // studs boxes may be into each other
+const LEVEL = 0.5; // studs between the lowest and the highest foot
+
+const inside = (copy, p) => {
+  const m = copy.matrix;
+  const d = [p[0] - m[3], p[1] - m[7], p[2] - m[11]];
+  const q = [0, 1, 2].map((c) => m[c] * d[0] + m[4 + c] * d[1] + m[8 + c] * d[2]); // a turn: its inverse is it, laid down
+  return [...copy.cells, ...copy.pieces].some((b) => b.at.every((v, i) => Math.abs(q[i] - v) < b.size[i] / 2 - SAFE));
+};
+
+export function check(rig, model) {
+  const out = [];
+  const say = (part, message) => out.push({ part, message, line: model.parts.find((p) => p.name === part)?.line });
+  for (const p of model.parts) {
+    const free = p.joints.filter((j) => j.max > j.min).length;
+    if (p.by && free > HOLDS[p.by]) say(p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);
+    for (const m of new Set(p.layers.flatMap((l) => l.rows.join('').match(/[1-9]/g) || []))) {
+      if (!model.parts.some((o) => o.on === p.name && o.marks.includes(m))) say(p.name, `nothing is on its mark ${m}`);
+    }
+    // All its cells in one piece.
+    const cells = cellsOf(p).filter((o) => o.c !== '@');
+    const seen = [cells.shift()];
+    for (const a of seen) {
+      for (let n = cells.length - 1; n >= 0; n--) if (touch(a, cells[n])) seen.push(...cells.splice(n, 1));
+    }
+    if (cells.length) say(p.name, `${cells.length} of its cells touch none of the others`);
+  }
+  // What is mirrored needs something to hold on to on the left too.
+  for (const p of model.parts.filter((o) => o.mirror)) {
+    const up = cellsOf(model.parts.find((o) => o.name === p.on)).filter((o) => o.c !== '@');
+    const ends = Math.min(...up.map((o) => o.i)) + Math.max(...up.map((o) => o.i));
+    for (const a of up.filter((o) => p.marks.includes(o.c))) {
+      if (!up.some((b) => b.i === ends - a.i && b.k === a.k && b.y === a.y)) say(p.name, `nothing across from mark ${a.c} of ${p.on} to hold its left copy`);
+    }
+  }
+  // Into one another at rest: what it hangs on, and the next to it there, may be.
+  const mids = rig.parts.map((p) => boxesOf(p).map((b) => b.corners[0].map((v, i) => (v + b.corners[7][i]) / 2)));
+  rig.parts.forEach((a, i) => rig.parts.forEach((b, j) => {
+    if (i !== j && mids[i].some((p) => inside(b, p)) && !out.some((o) => o.pair === [a.part, b.part].sort().join())) {
+      say(a.part, `at rest, ${a.id} goes into ${b.id}`);
+      out.at(-1).pair = [a.part, b.part].sort().join();
+    }
+  }));
+  // Feet: the last part of each leg.
+  const lowest = (p) => Math.min(...boxesOf(p).flatMap((b) => b.corners).map((c) => c[1]));
+  const feet = rig.parts.filter((p) => p.role === 'leg' || p.role === 'foot').filter((p, _, all) => !all.some((o) => o.parent === p.id));
+  if (feet.length) {
+    const lows = feet.map(lowest);
+    const rest = rig.parts.filter((p) => !feet.includes(p)).map(lowest);
+    if (Math.min(...rest) < Math.min(...lows) - 0.01) say(rig.parts[0].part, 'at rest, it does not stand on its feet');
+    lows.forEach((v, i) => { if (v > Math.min(...lows) + LEVEL) say(feet[i].part, `at rest, ${feet[i].id} is ${v.toFixed(1)} studs off the ground`); });
+  }
+  return out.map(({ pair, ...o }) => o);
+}

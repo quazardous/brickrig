@@ -1,0 +1,81 @@
+brickrig 0.1
+
+model crab
+  title "Crab"
+  gait wave
+  K: 15070 points front     ; a plate with a tooth
+  B: 30374                  ; a bar, four studs long
+
+part shell
+  =
+  .####.
+  #####6
+  ######
+  #####5
+  ######
+  .###4.
+  -
+  .####.
+  .####.
+  .####.
+  .####.
+  .C##7.
+  7: 2555                   ; a tile with a clip: it holds the feeler
+  C: 2555                   ; and so does the one on the left
+
+part feeler on shell 7 mirror by clip
+  role antenna
+  lift 0..80 rest 25
+  -
+  @
+  =
+  B
+  =
+  B
+  =
+  B
+  -
+  B
+
+part arm on shell 4 mirror by ball
+  role arm
+  swing -70..10 rest -45   lift -20..30
+  =
+  @
+  #
+  1
+
+part claw on arm 1 by hinge
+  role arm
+  swing -10..60 rest 25
+  =
+  .@..
+  .##.
+  ####
+  #..#
+  #..#
+  -
+  ....
+  ....
+  ....
+  ....
+  K..K
+
+part leg on shell 5 6 mirror by ball
+  role leg
+  swing -30..30   lift -10..45 rest 25
+  =
+  @##1
+
+part foot on leg 1 by hinge
+  role leg
+  lift -110..-20 rest -80
+  =
+  @###
+
+move snap 0.5s
+  0     claw swing 25
+  0.3   claw swing 60
+  0.6   claw swing -10
+  0.7   event hit
+  1     rest

@@ -1,0 +1,11 @@
+{
+  "name": "brickrig",
+  "version": "0.1.0",
+  "description": "A plain-text, portable syntax for articulated brick models",
+  "type": "module",
+  "license": "MIT",
+  "exports": "./src/index.js",
+  "bin": { "brickrig": "bin/brickrig.mjs" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}

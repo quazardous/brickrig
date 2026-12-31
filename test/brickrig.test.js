@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { read, toLdraw, toSvg } from '../src/index.js';
+import { put } from '../src/matrix.js';
+
+const here = new URL('../examples/', import.meta.url);
+const example = (name) => readFileSync(new URL(name, here), 'utf8');
+const near = (a, b) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 1e-6), `${a} is not ${b}`);
+const byId = (rig, id) => rig.parts.find((p) => p.id === id);
+const model = (text) => `brickrig 0.1\nmodel m\n${text}`;
+const ROOT = 'part body\n  =\n  ###1\n  ###1\n';
+
+for (const name of readdirSync(here).filter((f) => f.endsWith('.brickrig'))) {
+  test(`${name} reads without a warning`, () => {
+    const { rig, warnings } = read(example(name));
+    assert.deepEqual(warnings, []);
+    assert.match(toLdraw(rig), /\r\n1 7 /);
+    assert.equal(toSvg(rig), example(name.replace('.brickrig', '.svg')));
+  });
+}
+
+test('three marks, mirrored: six legs, and all that hangs on them', () => {
+  const { rig } = read(example('ant.brickrig'));
+  for (const part of ['coxa', 'femur', 'tibia']) assert.equal(rig.parts.filter((p) => p.part === part).length, 6);
+  assert.equal(byId(rig, 'tibia:2L').parent, 'femur:2L');
+});
+
+test('the left copy is the right one, mirrored, at rest as drawn', () => {
+  const { rig } = read(example('ant.brickrig'));
+  const [r, l] = ['R', 'L'].map((s) => byId(rig, `tibia:3${s}`));
+  r.cells.forEach((c, i) => {
+    const [x, y, z] = put(r.matrix, c.at);
+    near(put(l.matrix, l.cells[i].at), [-x, y, z]);
+  });
+});
+
+test('a limb without an angle lies where it is drawn, against its mark', () => {
+  const { rig } = read(model(`${ROOT}part arm on body 1\n  =\n  @##\n`));
+  const arm = byId(rig, 'arm');
+  near(put(arm.matrix, arm.cells[0].at), [2.5, 0.6, 0]);
+});
+
+test('joints turn the way they are told to', () => {
+  const tip = (joint, drawing = '  =\n  @##') => {
+    const { rig } = read(model(`${ROOT}part arm on body 1\n  ${joint}\n${drawing}\n`));
+    const arm = byId(rig, 'arm');
+    const [a, b] = [put(arm.frame, arm.cells.at(-1).at), put(arm.matrix, arm.cells.at(-1).at)];
+    return b.map((v, i) => Math.round((v - a[i]) * 1000) / 1000);
+  };
+  assert.ok(tip('swing 30')[2] > 0.5); // to the front
+  assert.ok(tip('lift 30')[1] > 0.5); // up
+  assert.ok(tip('lift 30', '  =\n  @\n  #\n  #')[1] > 0.5);
+  assert.ok(tip('lift 30', '  =\n  @\n  =\n  #\n  =\n  #')[2] > 0.5); // up it goes: to the front
+  assert.deepEqual(tip('twist 30'), [0, 0, 0]);
+});
+
+test('a plate lies on a brick, and hangs under it', () => {
+  const on = read(model(`${ROOT}part cap on body 1\n  -\n  @\n  -\n  #\n`)).rig;
+  assert.ok(Math.abs(put(byId(on, 'cap').matrix, byId(on, 'cap').cells[0].at)[1] - 1.4) < 1e-9);
+  const under = read(model(`${ROOT}part foot on body 1\n  -\n  #\n  -\n  @\n`)).rig;
+  assert.ok(Math.abs(put(under.parts[1].matrix, under.parts[1].cells[0].at)[1] - 0.2) < 1e-9);
+});
+
+test('a sideways piece looks out of its side, in LDraw too', () => {
+  const { rig } = read(model('part body\n  S: 4070 studs right points front\n  =\n  #S\n'));
+  const line = toLdraw(rig).split('\r\n').find((l) => l.endsWith('4070.dat')).split(' ').map(Number);
+  near(line.slice(2, 5), [20, -12, 0]); // the middle of its right side
+  near([line[6], line[9], line[12]].map((v) => -v), [1, 0, 0]); // its up, -y, goes right
+});
+
+test('no LDraw piece is ever mirrored', () => {
+  for (const line of toLdraw(read(example('crab.brickrig')).rig).split('\r\n').filter((l) => l.startsWith('1 '))) {
+    const [a, b, c, d, e, f, g, h, i] = line.split(' ').slice(5, 14).map(Number);
+    assert.ok(Math.abs(a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) - 1) < 0.01, line);
+  }
+});
+
+const errors = {
+  'what holds on to nothing': [`${ROOT}part arm on body 1\n  =\n  ##\n`, /line 7: arm: no @/],
+  'a mark that is not there': [`${ROOT}part arm on body 2\n  =\n  @#\n`, /no mark 2/],
+  'a parent that is not there': [`${ROOT}part arm on leg 1\n  =\n  @#\n`, /no leg before/],
+  'a letter without a legend': ['part body\n  =\n  #K\n', /what K is/],
+  'a rest out of its limits': [`${ROOT}part arm on body 1\n  lift 0..20 rest 30\n  =\n  @#\n`, /line 8: lift: rest 30/],
+  'an @ held on two sides': [`${ROOT}part arm on body 1\n  =\n  #@#\n`, /several sides/],
+  'a mirror off the middle': [`${ROOT}part arm on body 1 mirror\n  =\n  @#1\npart hand on arm 1 mirror\n  =\n  @#\n`, /hand: arm:R is not in the middle|nothing to mirror/],
+  'a move past its limits': [`${ROOT}part arm on body 1\n  lift 0..20\n  =\n  @#\nmove up\n  0 arm lift 40\n`, /line 11: up: arm lift 40/],
+};
+for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
+
+const warned = {
+  'a mark for nothing': [ROOT, /nothing is on its mark 1/],
+  'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
+  'a hinge that turns two ways': [`${ROOT}part arm on body 1 by hinge\n  lift 0..20 swing 0..20\n  =\n  @#\n`, /held by hinge/],
+  'one part in another': [`${ROOT}part arm on body 1\n  =\n  ##@\n`, /goes into/],
+  'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
+};
+for (const [name, [text, message]] of Object.entries(warned)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
