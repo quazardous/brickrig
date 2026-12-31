@@ -10,7 +10,7 @@ Status: draft. Anything may change before 1.0.
 
 - UTF-8 text, extension `.brickrig`. Spaces, no tabs.
 - `;` starts a comment.
-- A line that is not indented opens a block: `model`, `part` or `move`. Indented lines
+- A line that is not indented opens a block: `model`, `variant`, `part` or `move`. Indented lines
   belong to it.
 - The first line gives the version: `brickrig 0.1`.
 
@@ -44,6 +44,7 @@ model ant
 
 | Line | Meaning |
 |---|---|
+| `check NAME LEVEL, …` | how loud a check is (section 9); in a part, for that part |
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
 | `color COLOR` | of all that has no other (section 7) |
 | `bricks N` or `bricks MIN..MAX` | what it is to be worth in 1x1 bricks: the reader tells when it is not |
@@ -56,7 +57,7 @@ model ant
 ## 4. `part`
 
 ```
-part NAME [on PARENT MARK…] [mirror] [left | right] [by HOLD]
+part NAME [on PARENT MARK[:VARIANT…]…] [mirror] [left | right] [by HOLD]
 ```
 
 - The first part is the root: it is on nothing. The others are on a part given before.
@@ -82,6 +83,7 @@ Lines of a part, before its drawing:
 | `swing`, `lift`, `twist` | joints (section 5) |
 | `shift DIR N [DIR N…]` | moves the part, in studs, from where its `@` puts it |
 | `pivot DIR N [DIR N…]` | moves its turning point only |
+| `use VARIANT…` | variants for all its copies (below) |
 | `gap N` | studs left between it and its parent, rather than what the model says |
 | `X: …` | legend for this part (section 6) |
 
@@ -123,6 +125,28 @@ the ground up and share their top left corner. Missing cells are empty.
 
 So a limb is drawn stretched out: `@##1` is a limb to the right, held on its left, two
 bricks and a mark for the next one.
+
+### Variants
+
+Copies of a part are all alike, until a **variant** tells some of them apart. It is a named
+block, given to a mark: legs that open like a fan are one part and two variants.
+
+```
+variant front
+  aim 30
+  tibia lift rest -60
+variant back
+  aim -30
+
+part femur on body 1:back 2 3:front mirror
+```
+
+- `on body 1:back 3:front` gives a variant to what is on that mark; `use front`, a line of the part, to all
+  its copies. Several: `1:back:long`, `use back long`. Of two that set the same thing, the last.
+- A variant sets `aim N`, how much it is turned about its mark, as a `swing` would; `shift DIR N…`,
+  more than its part has; and joints: `lift rest 20`, or anew: `lift -80..0 rest -60`.
+- After the name of a part, a line is for what hangs on it, however far down: `tibia lift rest -60`.
+- Mirrored copies take the variants of their mark, mirrored.
 
 ## 5. Joints
 
@@ -226,12 +250,28 @@ move bite 0.8s
 **Errors**, the model cannot be placed: unknown part, mark, letter or joint; no `@`, or no
 telling which way the part goes from it; `rest` or a key out of its limits.
 
-**Slips**, always told: a mark nothing holds on to; cells that cannot be filled with what they
-may be; a model that is not worth its `bricks`.
+**Checks**, as a linter's rules: it reads, but may not be what was meant. Each has a name and a level,
+`off`, `warn` or `error` (the reader then fails), that a model or a part may set:
 
-**What is not real**, told with `build real` only: cells that do not touch the rest of their
-part; more joints than its `HOLD` allows; nothing on the left for a mirrored part to hold on
-to; parts into one another at rest, or through the one they hold on to; feet off the ground, or something lower than the feet.
+```
+model crab
+  check through off, unused-mark error
+part leg on body 1 mirror
+  check overlap warn
+```
+
+| Check | Tells of | `free` | `real` |
+|---|---|---|---|
+| `unused-mark` | a mark nothing holds on to | warn | warn |
+| `unused-variant` | a line of a variant that changes nothing | warn | warn |
+| `unfilled` | cells that cannot be filled with what they may be | warn | warn |
+| `bricks` | a model that is not worth its `bricks` | warn | warn |
+| `through` | a part that goes, for more than half of it, through the one it holds on to: drawn from the wrong side, or meant | warn | warn |
+| `overlap` | parts into one another at rest | off | warn |
+| `apart` | cells that do not touch the rest of their part | off | warn |
+| `hold` | more joints than its `HOLD` allows | off | warn |
+| `no-left` | nothing on the left for a mirrored part to hold on to | off | warn |
+| `feet` | feet off the ground, or something lower than the feet | off | warn |
 
 ## 10. The resolved model (JSON)
 
@@ -240,6 +280,7 @@ What hosts read, if they would rather not parse the text. All in studs.
 ```
 { brickrig, name, info, gait, build, bricks,
   parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
+             variants,       the names of its own, and of those above it
              pivot,          where it turns, in the frame of its parent
              joints: [ { kind, min, max, only, step, rest, axis } ],
              cells:  [ { at, size, only, color } ],

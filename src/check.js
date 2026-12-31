@@ -1,7 +1,7 @@
-// What reads well but may be a slip; and, where the build is to be real, what would not hold
-// or stand. Warnings, with the part.
+// What reads well but may be a slip, or would not hold or stand if it were real. Each check
+// has a name and a level: CHECKS (parse.js), unless the model or the part says otherwise.
 
-import { HOLDS } from './parse.js';
+import { CHECKS, HOLDS } from './parse.js';
 import { fill } from './fill.js';
 import { boxesOf, cellsOf, touch, worth } from './resolve.js';
 
@@ -20,19 +20,26 @@ const pairOf = (a, b) => [a.part, b.part].sort().join();
 
 export function check(rig, model, real = model.build === 'real') {
   const out = [];
-  const say = (part, message) => out.push({ part, message, line: model.parts.find((p) => p.name === part)?.line });
+const levelOf = (check, part) => part?.checks[check] ?? model.checks[check] ?? CHECKS[check][real ? 1 : 0];
+  const say = (check, name, message, line = null) => {
+    const part = model.parts.find((p) => p.name === name);
+    const level = levelOf(check, part);
+    if (level !== 'off') out.push({ check, level, part: name, message, line: line ?? part?.line });
+  };
   for (const p of model.parts) {
     for (const m of new Set(p.layers.flatMap((l) => l.rows.join('').match(/[1-9]/g) || []))) {
-      if (!model.parts.some((o) => o.on === p.name && o.marks.includes(m))) say(p.name, `nothing is on its mark ${m}`);
+      if (!model.parts.some((o) => o.on === p.name && o.marks.includes(m))) say('unused-mark', p.name, `nothing is on its mark ${m}`);
     }
     const missed = fill(rig.parts.find((o) => o.part === p.name).cells).missed;
-    if (missed) say(p.name, `${missed} of its free cells cannot be filled with what they may be`);
+    if (missed) say('unfilled', p.name, `${missed} of its free cells cannot be filled with what they may be`);
+  }
+  for (const v of model.variants) {
+    for (const s of v.sets) if (!s.used) say('unused-variant', v.name, 'this is for nothing: no part it is given to, or that hangs on one', s.line);
   }
   if (model.bricks) {
     const [n, { min, max }] = [worth(rig), model.bricks.min === undefined ? { min: model.bricks, max: model.bricks } : model.bricks];
-    if (n < min || n > max) say(model.parts[0].name, `the model is worth ${n} bricks, not ${min === max ? min : `${min} to ${max}`}`);
+    if (n < min || n > max) say('bricks', model.parts[0].name, `the model is worth ${n} bricks, not ${min === max ? min : `${min} to ${max}`}`);
   }
-  if (!real) return out;
   // Through what it hangs on, before it turns: held on to the far side of it, most often.
   const told = new Set();
   for (const a of rig.parts) {
@@ -42,25 +49,25 @@ export function check(rig, model, real = model.build === 'real') {
     const mids = boxesOf({ ...a, matrix: a.frame }).map(midOf);
     if (mids.filter((p) => inside(b, p)).length * 2 <= mids.length) continue;
     told.add(pair);
-    say(a.part, `as drawn, ${a.id} goes through ${b.id}: does it hold on to the right side of it?`);
+    say('through', a.part, `as drawn, ${a.id} goes through ${b.id}: does it hold on to the right side of it?`);
   }
   for (const p of model.parts) {
     const free = p.joints.filter((j) => j.max > j.min).length;
-    if (p.by && free > HOLDS[p.by]) say(p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);
+    if (p.by && free > HOLDS[p.by]) say('hold', p.name, `held by ${p.by}, it can turn ${HOLDS[p.by]} ways, not ${free}`);
     // All its cells in one piece.
     const cells = cellsOf(p).filter((o) => o.c !== '@' && o.c !== 'o');
     const seen = [cells.shift()];
     for (const a of seen) {
       for (let n = cells.length - 1; n >= 0; n--) if (touch(a, cells[n])) seen.push(...cells.splice(n, 1));
     }
-    if (cells.length) say(p.name, `${cells.length} of its cells touch none of the others`);
+    if (cells.length) say('apart', p.name, `${cells.length} of its cells touch none of the others`);
   }
   // What is mirrored needs something to hold on to on the left too.
   for (const p of model.parts.filter((o) => o.mirror)) {
     const up = cellsOf(model.parts.find((o) => o.name === p.on)).filter((o) => o.c !== '@');
     const ends = Math.min(...up.map((o) => o.i)) + Math.max(...up.map((o) => o.i));
     for (const a of up.filter((o) => p.marks.includes(o.c))) {
-      if (!up.some((b) => b.i === ends - a.i && b.k === a.k && b.y === a.y)) say(p.name, `nothing across from mark ${a.c} of ${p.on} to hold its left copy`);
+      if (!up.some((b) => b.i === ends - a.i && b.k === a.k && b.y === a.y)) say('no-left', p.name, `nothing across from mark ${a.c} of ${p.on} to hold its left copy`);
     }
   }
   // Into one another at rest: what it hangs on, and the next to it there, may be.
@@ -76,7 +83,7 @@ export function check(rig, model, real = model.build === 'real') {
       const pair = pairOf(a, b);
       if (a === b || b.parent === a.id || told.has(pair) || !(a.parent === b.id ? drawn : rest).some((p) => inside(b, p))) continue;
       told.add(pair);
-      say(a.part, a.parent === b.id ? `as drawn, ${a.id} goes into ${b.id}` : `at rest, ${a.id} goes into ${b.id}`);
+      say('overlap', a.part, a.parent === b.id ? `as drawn, ${a.id} goes into ${b.id}` : `at rest, ${a.id} goes into ${b.id}`);
     }
   }
   // Feet: the last part of each leg.
@@ -85,8 +92,8 @@ export function check(rig, model, real = model.build === 'real') {
   if (feet.length) {
     const lows = feet.map(lowest);
     const rest = rig.parts.filter((p) => !feet.includes(p)).map(lowest);
-    if (Math.min(...rest) < Math.min(...lows) - 0.01) say(rig.parts[0].part, 'at rest, it does not stand on its feet');
-    lows.forEach((v, i) => { if (v > Math.min(...lows) + LEVEL) say(feet[i].part, `at rest, ${feet[i].id} is ${v.toFixed(1)} studs off the ground`); });
+    if (Math.min(...rest) < Math.min(...lows) - 0.01) say('feet', rig.parts[0].part, 'at rest, it does not stand on its feet');
+    lows.forEach((v, i) => { if (v > Math.min(...lows) + LEVEL) say('feet', feet[i].part, `at rest, ${feet[i].id} is ${v.toFixed(1)} studs off the ground`); });
   }
   return out;
 }

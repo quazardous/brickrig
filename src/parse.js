@@ -5,6 +5,20 @@ export const JOINTS = ['swing', 'lift', 'twist'];
 export const DIRS = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1] };
 // What holds a part, and how many ways it lets it turn.
 export const HOLDS = { studs: 0, stud: 1, pin: 1, hinge: 1, clip: 1, ball: 3 };
+// What a reader looks over, by name, and how loud it is about it: in any build, in a real one.
+export const LEVELS = ['off', 'warn', 'error'];
+export const CHECKS = {
+  'unused-mark': ['warn', 'warn'], // nothing holds on to it
+  'unused-variant': ['warn', 'warn'], // no part it would change
+  unfilled: ['warn', 'warn'], // cells that cannot be what they may be
+  bricks: ['warn', 'warn'], // not worth what the model says
+  through: ['warn', 'warn'], // a part that crosses the one it holds on to
+  overlap: ['off', 'warn'], // parts into one another at rest
+  apart: ['off', 'warn'], // cells of a part that touch none of the others
+  hold: ['off', 'warn'], // more joints than what holds it allows
+  'no-left': ['off', 'warn'], // nothing on the left for a mirrored part to hold on to
+  feet: ['off', 'warn'], // feet off the ground, or something lower
+};
 const HEIGHT = { '=': 3, '-': 1 }; // of a layer, in plates
 
 export class BrickrigError extends Error {
@@ -95,15 +109,30 @@ export const square = (a, b) => !DIRS[a].some((v, i) => v && DIRS[b][i]);
 
 const apart = (text, line) => (number(text, line) < 0 ? fail(line, 'a gap is 0 or more: use shift') : Number(text));
 
+const named = (text, line) => (NAME.test(text ?? '') ? text : fail(line, `"${text ?? ''}" cannot name a variant`));
+
+// `check through off, feet error`
+function levels(text, line) {
+  return Object.fromEntries(text.split(',').map(words).map(([name, level, more]) => {
+    if (!CHECKS[name]) fail(line, `"${name ?? ''}" is no check (${Object.keys(CHECKS).join(', ')})`);
+    if (!LEVELS.includes(level) || more) fail(line, `${name} is ${LEVELS.join(', ')}`);
+    return [name, level];
+  }));
+}
+
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], mirror: false, side: null, by: null, role: null, color: null, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, checks: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
       part.on = list.shift() ?? fail(line, 'on what part?');
-      while (/^[1-9]$/.test(list[0] ?? '')) part.marks.push(list.shift());
+      while (/^[1-9](:|$)/.test(list[0] ?? '')) {
+        const [mark, ...names] = list.shift().split(':');
+        part.marks.push(mark);
+        part.variants[mark] = names.map((r) => named(r, line));
+      }
       if (!part.marks.length) fail(line, `on which mark of ${part.on}?`);
       if (new Set(part.marks).size < part.marks.length) fail(line, 'a mark is given twice');
     } else if (key === 'mirror') part.mirror = true;
@@ -114,6 +143,19 @@ function partHead(list, line) {
     } else fail(line, `"${key}" was not expected (on, mirror, left, right, by)`);
   }
   return part;
+}
+
+// `aim 30`, `lift rest 20`, `tibia lift -80..0 rest -60`, `shift up 0.4`: of the part it is
+// given to, or of one that hangs on it.
+function setting(text, line) {
+  const list = words(text);
+  const part = ['aim', 'shift', ...JOINTS].includes(list[0]) ? null : list.shift();
+  const what = list.shift();
+  if (what === 'aim') return { part, line, what, to: number(list[0], line) };
+  if (what === 'shift') return { part, line, what, to: offset(list, line) };
+  if (!JOINTS.includes(what)) fail(line, `a variant sets aim, shift, ${JOINTS.join(', ')}`);
+  if (list[0] === 'rest') return { part, line, what, rest: number(list[1], line) };
+  return { part, line, what, to: joints([what, ...list], line)[0] };
 }
 
 // `0.4 jaw swing 40, head lift 20`, `1 rest`, `0.5 event hit`
@@ -134,7 +176,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, bricks: null, info: {}, gait: null, legend: {}, parts: [], moves: [] };
+  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, bricks: null, checks: {}, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -161,11 +203,19 @@ export function parse(text) {
         if (!NAME.test(list[0] ?? '')) fail(line, 'the move needs a name');
         block = { name: list[0], line, seconds: list[1] ? number(list[1].replace(/s$/, ''), line) : 1, keys: [] };
         model.moves.push(block);
-      } else fail(line, `"${what}" was not expected (brickrig, model, part, move)`);
+      } else if (what === 'variant') {
+        block = { name: named(list[0], line), line, sets: [] };
+        if (model.variants.some((r) => r.name === block.name)) fail(line, `there is a variant ${block.name} already`);
+        model.variants.push(block);
+      } else fail(line, `"${what}" was not expected (brickrig, model, variant, part, move)`);
       return;
     }
     const s = bare.trim();
     if (!block) fail(line, 'this belongs to nothing');
+    if (block.sets) {
+      block.sets.push(setting(s, line));
+      return;
+    }
     const legend = s.match(/^([A-Za-z1-9#]):\s*(.*)$/);
     if (legend && !block.keys) {
       if (legend[1] === 'o') fail(line, 'o is a turning point: take another letter');
@@ -174,7 +224,8 @@ export function parse(text) {
     }
     if (block === 'model') {
       const [k, ...v] = words(s);
-      if (k === 'gait') model.gait = v.join(' ');
+      if (k === 'check') Object.assign(model.checks, levels(v.join(' '), line));
+      else if (k === 'gait') model.gait = v.join(' ');
       else if (k === 'gap') model.gap = apart(v[0], line);
       else if (k === 'bricks') model.bricks = span(v[0] ?? '', line);
       else if (k === 'color') model.color = choice(v[0], line, color);
@@ -199,7 +250,9 @@ export function parse(text) {
       return;
     }
     const list = words(s);
-    if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
+    if (list[0] === 'check') Object.assign(block.checks, levels(list.slice(1).join(' '), line));
+    else if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
+    else if (list[0] === 'use') block.use.push(...list.slice(1).map((r) => named(r, line)));
     else if (list[0] === 'gap') block.gap = apart(list[1], line);
     else if (list[0] === 'color') block.color = choice(list[1], line, color);
     else if (list[0] === 'shift' || list[0] === 'pivot') {

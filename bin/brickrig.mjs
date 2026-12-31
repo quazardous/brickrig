@@ -12,12 +12,12 @@ if (!(what in OUT) || !file) {
 }
 try {
   const { rig, warnings } = read(readFileSync(file, 'utf8'));
-  for (const w of warnings) console.error(`${file}:${w.line}: ${w.part}: ${w.message}`);
+  for (const w of warnings) console.error(`${file}:${w.line}: ${w.level}: ${w.part}: ${w.message} [${w.check}]`);
   if (OUT[what]) process.stdout.write(OUT[what](move ? poseOf(rig, move, Number(at ?? 0)) : rig));
   else {
     const all = rig.parts.flatMap((p) => [...fill(p.cells).pieces, ...p.pieces]);
     console.log(`${rig.name}: ${rig.parts.length} parts, ${all.length} pieces worth ${worth(rig)} 1x1 bricks, ${warnings.length} warnings`);
-    process.exit(warnings.length ? 1 : 0);
+    process.exit(warnings.some((w) => w.level === 'error') ? 1 : 0);
   }
 } catch (e) {
   if (e.name !== 'Error' && e.constructor.name !== 'BrickrigError') throw e;

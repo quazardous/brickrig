@@ -89,6 +89,8 @@ test('no LDraw piece is ever mirrored', () => {
 });
 
 const errors = {
+  'a variant that is not there': [`${ROOT}part arm on body 1:wide\n  =\n  @#\n`, /no variant wide/],
+  'a variant past the limits': [`variant up\n  lift rest 50\n${ROOT}part arm on body 1:up\n  lift 0..20\n  =\n  @#\n`, /at 50, out of 0..20/],
   'what holds on to nothing': [`${ROOT}part arm on body 1\n  =\n  ##\n`, /line 7: arm: no @/],
   'a mark that is not there': [`${ROOT}part arm on body 2\n  =\n  @#\n`, /no mark 2/],
   'a parent that is not there': [`${ROOT}part arm on leg 1\n  =\n  @#\n`, /no leg before/],
@@ -102,6 +104,8 @@ const errors = {
 for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
 
 const slips = {
+  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
+  'a variant for nothing': [`variant wide\n  leg aim 30\n${ROOT}part arm on body 1:wide\n  =\n  @#\n`, /for nothing/],
   'a mark for nothing': [ROOT, /nothing is on its mark 1/],
   'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
 };
@@ -110,7 +114,6 @@ for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${
 const warned = {
   'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
   'a hinge that turns two ways': [`${ROOT}part arm on body 1 by hinge\n  lift 0..20 swing 0..20\n  =\n  @#\n`, /held by hinge/],
-  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'one part in another': [`${ROOT}part arm on body 1\n  =\n  @##\n  ###\n`, /goes into/],
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
@@ -144,6 +147,15 @@ test('mirrored on what is itself on the left: two claws on each arm', () => {
 });
 
 const ARM = `${ROOT}part arm on body 1 mirror\n  lift 0..40\n  =\n  @##1\n`;
+test('checks: a level for the model, or for one part; told by name', () => {
+  const told = (head, own = '') => read(model(`${head}${ROOT}part arm on body 1${own}\n  =\n  ##@1\n`)).warnings.map((w) => `${w.level} ${w.check} ${w.part}`);
+  assert.deepEqual(told(''), ['warn unused-mark arm']);
+  assert.deepEqual(told('  check unused-mark error, overlap warn\n'), ['error unused-mark arm', 'warn overlap arm']);
+  assert.deepEqual(told('', '\n  check unused-mark off'), []);
+  assert.throws(() => told('  check nonsense off\n'), /no check/);
+  assert.throws(() => told('  check apart loud\n'), /off, warn, error/);
+});
+
 test('left, right: that copy only, and what hangs on it', () => {
   const ids = (text) => read(model(text)).rig.parts.map((p) => p.id);
   assert.deepEqual(ids(`${ARM}part big on arm 1 right\n  =\n  @##\npart small on arm 1 left\n  =\n  @#1\npart nail on small 1\n  =\n  @#\n`), ['body', 'arm:R', 'arm:L', 'big:R', 'small:L', 'nail:L']);
@@ -164,4 +176,14 @@ test('a pose: as at rest with nothing set, turned between two keys, and what han
   const sine = (t) => at(t).find((p) => p.id === 'hand:R').matrix[4];
   assert.ok(Math.abs(sine(0.25) - Math.sin(Math.PI / 9)) < 1e-9 && Math.abs(sine(1) - Math.sin((2 * Math.PI) / 9)) < 1e-9);
   assert.throws(() => poseOf(rig, 'down'), /no move down/);
+});
+
+test('variants: on a mark, for what hangs on it, mirrored; the last one wins', () => {
+  const { rig } = read(model('variant front\n  aim 30\n  foot lift rest -40\nvariant bent\n  lift rest 10\npart body\n  =\n  ##1\n  ##2\npart leg on body 1 2:front mirror\n  use bent\n  lift 0..45\n  =\n  @#1\npart foot on leg 1\n  lift -80..0 rest -20\n  =\n  @#\n'));
+  const of = (id) => rig.parts.find((p) => p.id === id);
+  assert.deepEqual(['leg:1R', 'leg:2R', 'leg:2L'].map((id) => [of(id).aim, of(id).joints[0].rest]), [[0, 10], [30, 10], [30, 10]]);
+  assert.deepEqual(['foot:1R', 'foot:2R', 'foot:2L'].map((id) => of(id).joints[0].rest), [-20, -40, -40]);
+  assert.deepEqual(of('foot:2R').variants, ['front', 'bent'].reverse());
+  const x = (id) => put(of(id).matrix, [1, 0, 0]).map((v, i) => v - of(id).matrix[i * 4 + 3]);
+  assert.ok(x('leg:2R')[2] > 0.4 && x('leg:2L')[2] > 0.4 && Math.abs(x('leg:1R')[2]) < 1e-9, 'both to the front');
 });

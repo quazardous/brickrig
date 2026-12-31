@@ -98,7 +98,30 @@ function groupsOf(cells) {
   return pieces;
 }
 
+// What the variants a copy is of set of it: those given to what it hangs on say so by its
+// name. The last one told wins.
+function varied(part, joints, above, own) {
+  const out = { aim: 0, shift: part.shift, joints };
+  for (const [list, mine] of [[above, false], [own, true]]) {
+    for (const s of list.flatMap((v) => v.sets)) {
+      if (s.part !== part.name && !(mine && !s.part)) continue;
+      s.used = true;
+      if (s.what === 'aim') out.aim = s.to;
+      else if (s.what === 'shift') out.shift = part.shift.map((v, i) => v + s.to[i]);
+      else {
+        const j = out.joints.find((o) => o.kind === s.what);
+        if (!s.to && !j) fail(part, `a variant sets its ${s.what}, that it has not`);
+        const to = s.to ? { ...s.to, axis: j?.axis ?? null } : { ...j, rest: s.rest };
+        if (!allows(to, to.rest)) fail(part, `a variant sets its ${s.what} at ${s.rest}, out of ${j.min}..${j.max}`);
+        out.joints = [...out.joints.filter((o) => o !== j), to];
+      }
+    }
+  }
+  return out;
+}
+
 export function resolve(model) {
+  const variantsOf = (part, names) => names.map((n) => model.variants.find((r) => r.name === n) ?? fail(part, `there is no variant ${n}`));
   const known = new Map();
   const look = (own, part) => own ?? part.color ?? model.color;
   const parts = [];
@@ -135,41 +158,46 @@ export function resolve(model) {
     known.set(part.name, info);
     const add = (o) => {
       if (part.side && o.suffix.match(/[RL]/)?.[0] !== part.side) return;
-      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, joints, ...body, ...o };
+      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, ...body, ...o };
       info.copies.push(copy);
       parts.push(copy);
     };
-    const turned = (frame) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
+    const turned = (frame, joints) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
       const j = joints.find((o) => o.kind === kind);
       return j ? times(t, about(j.axis, j.rest)) : t;
     }, frame);
     if (!part.on) {
       const frame = move([0, 0, 0]);
-      add({ suffix: '', parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, frame, matrix: turned(frame) });
+      const own = variantsOf(part, part.use);
+      const { joints: held } = varied(part, joints, [], own);
+      add({ suffix: '', parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, variants: own, joints: held, frame, matrix: turned(frame, held) });
       continue;
     }
     for (const up of from.copies) {
       for (const m of part.marks) {
+        const own = variantsOf(part, [...part.use, ...part.variants[m]]);
+        const set = varied(part, joints, up.variants, own);
+        const held = set.joints.map((j) => ({ ...j, axis: j.axis ?? axisOf(j.kind, anchor.way) }));
         const spots = from.marks.get(m) ?? fail(part, `${part.on} has no mark ${m}`);
         // `@` lies on the mark: level by the side that is held, else middle on middle.
         const spot = from.own(mean(spots.map(midOf)));
         const more = ((spots[0].high - anchor.high) * PLATE) / 2;
-        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + part.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
-        const { aim } = spots[0];
+        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + set.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
+        const aim = spots[0].aim + set.aim;
         const about0 = about([0, -1, 0], aim); // all of it, about the mark
         const pivot = put(about0, drawn).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);
         const placed = times(move(pivot), about0);
         const suffix = up.suffix + (part.marks.length > 1 ? m : '');
         const frame = times(up.matrix, placed);
-        const at = { parent: up.id, mark: m, pivot, aim };
+        const at = { parent: up.id, mark: m, pivot, aim, variants: [...up.variants, ...own], joints: held };
         if (!part.mirror) {
-          add({ ...at, suffix, flipped: up.flipped, frame, matrix: turned(frame) });
+          add({ ...at, suffix, flipped: up.flipped, frame, matrix: turned(frame, held) });
           continue;
         }
         const over = flip(from.across);
         const other = times(up.matrix, times(over, placed));
-        add({ ...at, suffix: `${suffix}R`, flipped: up.flipped, frame, matrix: turned(frame) });
-        add({ ...at, suffix: `${suffix}L`, flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other) });
+        add({ ...at, suffix: `${suffix}R`, flipped: up.flipped, frame, matrix: turned(frame, held) });
+        add({ ...at, suffix: `${suffix}L`, flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other, held) });
       }
     }
     if (!info.copies.length) fail(part, `none of it is on that side: neither it nor ${part.on} is mirrored`);
@@ -178,7 +206,7 @@ export function resolve(model) {
   const low = Math.min(...parts.flatMap(cornersOf).map((p) => p[1]));
   const lift = move([0, -low, 0]);
   for (const p of parts) [p.frame, p.matrix] = [times(lift, p.frame), times(lift, p.matrix)];
-  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, build: model.build, bricks: model.bricks, parts, moves: movesOf(model, known) };
+  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, build: model.build, bricks: model.bricks, parts: parts.map((p) => ({ ...p, variants: p.variants.map((r) => r.name) })), moves: movesOf(model, known) };
 }
 
 function movesOf(model, known) {
@@ -191,8 +219,10 @@ function movesOf(model, known) {
       for (const s of k.set) {
         const info = known.get(s.part) ?? no(`there is no ${s.part}`);
         if (s.copy && !info.copies.some((c) => c.suffix === s.copy)) no(`there is no ${s.part}:${s.copy}`);
-        const j = info.part.joints.find((o) => o.kind === s.joint) ?? no(`${s.part} does not ${s.joint}`);
-        if (!allows(j, s.to)) no(`${s.part} ${s.joint} ${s.to} is out of ${j.min}..${j.max}`);
+        const j = info.copies.filter((c) => !s.copy || c.suffix === s.copy).flatMap((c) => c.joints).filter((o) => o.kind === s.joint);
+        if (!j.length) no(`${s.part} does not ${s.joint}`);
+        const off = j.find((o) => !allows(o, s.to));
+        if (off) no(`${s.part} ${s.joint} ${s.to} is out of ${off.min}..${off.max}`);
       }
     }
     return { name: m.name, seconds: m.seconds, keys: m.keys.map(({ line, ...k }) => k) };
