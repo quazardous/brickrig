@@ -214,3 +214,10 @@ test('kinds of pieces go by name: binding, or only suggested', () => {
   assert.deepEqual(rig.parts[0].pieces.map((p) => [p.kind, p.name.join()]), [['claw', '15070,49668,*'], ['antenna', '4592c01,3957a,3957b'], ['tail', '24482,3957a'], ['eye', '98138']]);
   assert.throws(() => read('model m\n  kind tail\npart b\n  =\n    #\n'), /of which pieces/);
 });
+
+test('a piece leans about its middle; a part there once is moved by its name', () => {
+  const { rig } = read('model m\npart b\n  A: 54200 lean front 45\n  =\n    A1\npart head on b 1\n  =\n    ###\n    #@4\npart mast on head 4 right mirror\n  swing -30..30\n  =\n    @#\nmove nod\n  0 mast swing 20\n  1 rest\n');
+  const row = toLdraw(rig).split(/\r?\n/).find((l) => l.endsWith('54200.dat')).split(' ').map(Number);
+  assert.deepEqual(row.slice(5, 14).map((v) => Math.round(v * 1000) / 1000), [1, 0, 0, 0, 0.707, -0.707, 0, 0.707, 0.707]);
+  assert.throws(() => read('model m\npart b\n  A: 3005 lean up 45\n  =\n    A\n'), /cannot lean/);
+});

@@ -92,9 +92,9 @@ export const allows = (j, angle) => angle >= j.min && angle <= j.max && (!j.only
 // `K: 15070 points front studs up color 4`, `#: 3001|3003 color 4|14`, `1: A aim 45`
 function piece(text, line) {
   const list = words(text);
-  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: 0 };
+  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: 0, lean: null };
   if (!list.length) fail(line, 'something was expected after ":"');
-  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
+  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim', 'lean'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
   const every = (l) => (l.includes('*') ? [...new Set([...l.filter((v) => v !== '*'), ...Object.keys(DIRS)])] : l);
   while (list.length) {
     const key = list.shift();
@@ -103,10 +103,12 @@ function piece(text, line) {
     else if (key === 'color') out.color = choice(list.shift(), line, color);
     else if (key === 'shift') out.shift = offset(list, line);
     else if (key === 'aim') out.aim = number(list.shift(), line);
-    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, color, shift, aim)`);
+    else if (key === 'lean') out.lean = { way: direction(list.shift(), line), angle: number(list.shift(), line) };
+    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, lean, color, shift, aim)`);
   }
   out.points ??= [out.studs[0] === 'front' || out.studs[0] === 'back' ? 'down' : 'front'];
   if (!out.points.some((p) => square(p, out.studs[0]))) fail(line, `a piece cannot point ${out.points[0]} with its studs ${out.studs[0]}`);
+  if (out.lean && !square(out.lean.way, out.studs[0])) fail(line, `with its studs ${out.studs[0]}, a piece cannot lean ${out.lean.way}`);
   return out;
 }
 export const square = (a, b) => !DIRS[a].some((v, i) => v && DIRS[b][i]);

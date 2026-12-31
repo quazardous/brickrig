@@ -5,7 +5,7 @@ import { DIRS, square } from './parse.js';
 import { about, cross, move, put, times } from './matrix.js';
 import { fill } from './fill.js';
 import { COLOR, ENDED, FOOT, TWIN } from './pieces.js';
-import { turnOf } from './resolve.js';
+import { leaning, turnOf } from './resolve.js';
 
 const GREY = 7;
 
@@ -17,9 +17,11 @@ export function colorOf(list) {
 function lineOf(copy, p, name) {
   const [up, front] = [DIRS[p.studs[0]], DIRS[p.points.find((d) => square(d, p.studs[0]))]];
   const side = cross(up, front); // to its right as drawn
-  const top = p.at.map((v, i) => v + ((FOOT.has(name) ? -1 : 1) * up[i] * p.size[i]) / 2 + p.shift[i]);
+  const top = p.shift.map((v, i) => ((FOOT.has(name) ? -1 : 1) * up[i] * p.size[i]) / 2 + v);
   const axes = [side[0], up[0], front[0], 0, side[1], up[1], front[1], 0, side[2], up[2], front[2], 0];
-  let m = times(times(copy.matrix, move(top)), times(axes, about([0, -1, 0], turnOf(p.turn))));
+  const lean = leaning(p);
+  const stand = times(copy.matrix, move(p.at));
+  let m = times(times(lean ? times(stand, lean) : stand, move(top)), times(axes, about([0, -1, 0], turnOf(p.turn))));
   // A piece is never mirrored: turned to look the same.
   if (copy.flipped) m = times(m, ENDED.has(name) ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0] : [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
   // Our axes to LDraw's on both sides: y and z change sign.

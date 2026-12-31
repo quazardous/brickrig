@@ -227,6 +227,7 @@ A host that has none of the pieces of a binding list refuses the model, and says
 | `points DIR` | where the front of the piece looks (in LDraw, -z). Default `front` |
 | `studs DIR` | where its studs look (in LDraw, -y). Default `up`. With `front` or `back`, `points` is `down` by default |
 | `turn ANGLE` | turned about its studs: angles, `A..B` or `*`. Positive is clockwise, seen from its studs |
+| `lean DIR ANGLE` | leans: what is on top goes that way, its middle stays. `S: 54200 points front lean front 45` |
 | `shift DIR N…` | off its cells, in studs |
 | `aim ANGLE` | for a mark: what holds on to it is turned about the vertical, as by `swing` |
 
@@ -257,8 +258,12 @@ move bite 0.8s
 - Keys go from 0 to 1, over that many seconds (1 if left out).
 - `PART JOINT ANGLE` sets a joint of every copy; `PART:COPY` of one: `coxa:1R`. A copy is
   named after its marks, where there are several, then `R` or `L`.
+- Several marks: `leg:1R`, `leg:1L`, `leg:2R`… One mark, mirrored: `arm:R`, `arm:L`. A part that is
+  there once (`on head 4 right`, or not mirrored) needs no more than its name: `antenna swing 20`.
 - To look at a pose, write a move with one key (`move ready`, then `0 arm swing 30`) and ask for its
   picture: `brickrig svg crab.brickrig ready`; or a moment of any: `brickrig svg crab.brickrig attack 0.3`.
+  `--from top` (`front`, `back`, `left`, `right`, `behind`) looks from elsewhere; `brickrig ldraw
+  crab.brickrig > crab.ldr` opens in LeoCAD, LDView or Studio.
 - `event NAME` tells the host something happens. `rest` brings all joints back.
 - A joint keeps its angle until its next key. How it goes from one to the next is up to the
   host.
@@ -296,6 +301,12 @@ model crab
 part leg on body 1 mirror
   rule overlap 0.5
 ```
+
+`brickrig count crab.brickrig` tells what each part is worth and how many copies there are of it: where
+the budget goes.
+
+`feet` is not in `creative`: a foot half a stud up may be meant. For one that must stand level, add
+`rule feet 0.2`; the message says which foot is how far off the ground.
 
 ### Profiles
 
@@ -343,7 +354,7 @@ What hosts read, if they would rather not parse the text. All in studs.
              pivot,          where it turns, in the frame of its parent
              joints: [ { kind, min, max, only, step, rest, axis } ],
              cells:  [ { at, size, only, color } ],
-             pieces: [ { name, kind, points, studs, turn, shift, color, at, size } ],
+             pieces: [ { name, kind, points, studs, turn, lean, shift, color, at, size } ],
              frame, matrix } ],
   moves: [ { name, seconds, keys: [ { at, set, rest, events } ] } ] }
 ```

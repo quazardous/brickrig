@@ -6,7 +6,8 @@ import { DIRS } from './parse.js';
 import { colorOf } from './ldraw.js';
 import { LOOK } from './pieces.js';
 
-const [TURN, TILT] = [35, 32].map((d) => (d * Math.PI) / 180);
+// Where one looks from: round it from its front, then up, in degrees.
+export const VIEWS = { corner: [35, 32], front: [0, 0], back: [180, 0], right: [90, 0], left: [-90, 0], top: [0, 89.9], behind: [215, 32] };
 const FACES = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
 const HUES = ['#d9925c', '#5f9fcf', '#d8c060', '#d06060', '#58c088', '#a868c8', '#88c860', '#d870a8']; // a part without a color
 const minus = (a, b) => a.map((v, i) => v - b[i]);
@@ -38,7 +39,8 @@ const toneOf = (list) => {
 };
 const lit = (tone, light) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(tone.slice(i, i + 2), 16) * light)).toString(16).padStart(2, '0')).join('')}`;
 
-export function toSvg(rig, size = 640) {
+export function toSvg(rig, size = 640, from = 'corner') {
+  const [TURN, TILT] = VIEWS[from].map((d) => (d * Math.PI) / 180);
   const eye = [Math.sin(TURN) * Math.cos(TILT), Math.sin(TILT), Math.cos(TURN) * Math.cos(TILT)];
   const right = [Math.cos(TURN), 0, -Math.sin(TURN)];
   const up = cross(eye, right);

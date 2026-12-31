@@ -244,10 +244,16 @@ export const turnOf = ([t]) => (typeof t === 'number' ? t : Math.min(t.max, Math
 // What it is worth in 1x1 bricks; a plate is a third of one.
 export const worth = (rig) => Math.round(rig.parts.flatMap((p) => [...p.cells, ...p.pieces]).reduce((s, b) => s + (b.size[0] * b.size[1] * b.size[2]) / 1.2, 0));
 
+// How a piece leans: its studs go that way, its middle stays.
+export const leaning = (p) => (p.lean ? about(cross(DIRS[p.studs[0]], DIRS[p.lean.way]), p.lean.angle) : null);
+
 // The corners of every box of a copy, at rest, in the model.
 export const boxesOf = (copy) => [...copy.cells, ...copy.pieces].map((box) => {
   const angle = box.turn ? turnOf(box.turn) : 0;
-  const m = angle ? times(copy.matrix, times(move(box.at), about(DIRS[box.studs[0]].map((v) => -v), angle))) : times(copy.matrix, move(box.at));
+  const lean = leaning(box);
+  let m = times(copy.matrix, move(box.at));
+  if (lean) m = times(m, lean);
+  if (angle) m = times(m, about(DIRS[box.studs[0]].map((v) => -v), angle));
   return { box, corners: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => put(m, box.size.map((v, i) => ((n >> i) & 1 ? 0.5 : -0.5) * v))) };
 });
 const cornersOf = (copy) => boxesOf(copy).flatMap((b) => b.corners);
