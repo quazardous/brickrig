@@ -94,8 +94,9 @@ export function check(rig, model, rules) {
   for (const p of model.parts) {
     const { cells, pieces } = rig.parts.find((o) => o.part === p.name) ?? { pieces: [] };
     const bare = pieces.filter((k) => {
-      const back = k.at.map((v, i) => v - DIRS[k.points][i] * (k.size[i] / 2 + 0.3));
-      const near = (b, more) => b.at.every((v, i) => Math.abs(back[i] - v) < b.size[i] / 2 + more);
+      // Behind it, or what it is clipped to.
+      const by = [k.points, ...k.studs].flatMap((d, n) => (n ? [1, -1] : [-1]).map((s) => k.at.map((v, i) => v + s * DIRS[d][i] * (k.size[i] / 2 + 0.15))));
+      const near = (b, more) => by.some((q) => b.at.every((v, i) => Math.abs(q[i] - v) < b.size[i] / 2 + more));
       return k.kind === 'claw' && !near({ at: [0, 0, 0], size: [1, 1, 1] }, 0.4) && ![...cells, ...pieces].some((b) => b !== k && near(b, 0));
     });
     if (bare.length) say('base', p.name, `${bare.length} of its claws point ${bare[0].points} with nothing behind them: they should go on from a cell`);

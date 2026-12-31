@@ -306,7 +306,7 @@ and some take a number or words:
 | `overlap 0.12` | parts more than so many studs into one another at rest |
 | `feet 0.5` | a foot more than so many studs off the ground |
 | `stand 0.1` | something other than the feet nearer to the ground than so many studs: a belly on it |
-| `base` | a claw with nothing behind it, where it is flat |
+| `base` | a claw with nothing behind it, where it is flat, nor over or under it |
 | `crossed` | a mirrored part drawn on the left half of what it holds on to: its two copies cross |
 | `apart` | cells that do not touch the rest of their part |
 | `no-left` | nothing on the left for a mirrored part to hold on to |
