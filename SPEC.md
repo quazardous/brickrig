@@ -218,6 +218,23 @@ A host that has none of the pieces of a binding list refuses the model, and says
 | `antenna` | 4592c01, 3957a, 3957b | a lever, or a thin mast: it stands on the floor of its cell and goes beyond it |
 | `spike` | 24482 | the same |
 
+A claw looks where it `points`, as the part is **drawn**: joints, `aim` and variants then turn it with
+the rest, and a left copy looks to the other side by itself. So two letters are enough:
+
+```
+K: claw points front                       ; open pincers: fingers
+O: claw points right                       ; a toe, at the end of a leg that is drawn to the right
+
+part arm on body 3 mirror                  part leg on body 1 mirror
+  =                                          =
+    .#K                                        @##O
+    @#.
+    .#K
+```
+
+An antenna goes in a layer of its own, on top of the one with the eyes: it is seen from the front
+and hides nothing. On the same layer it would take the place of an eye.
+
 `kind NAME A|B|C`, in the model, makes another, or changes one of these: `kind tail 24482|3957a`.
 
 | Word | Meaning |
