@@ -51,6 +51,19 @@ const toneOf = (list) => {
 };
 const lit = (tone, light) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(tone.slice(i, i + 2), 16) * light)).toString(16).padStart(2, '0')).join('')}`;
 
+// All its faces, in studs: their corners, the way they look, their tone (null: up to the
+// reader), and of an eye what is drawn on it.
+export const facesOf = (rig) => rig.parts.flatMap((copy) => boxesOf(copy).flatMap(({ box, corners: whole }) => {
+  const corners = shaped(box, whole);
+  const middle = mean(corners);
+  const sides = FACES.map((f) => {
+    const pts = f.map((i) => corners[i]);
+    return { part: copy.part, box, pts, at: mean(pts), out: minus(mean(pts), middle), tone: toneOf(box.color), drawn: false };
+  });
+  const eyes = box.kind === 'eye' ? eyeOf(box, corners).map((d) => ({ part: copy.part, box, pts: d.pts, at: d.at, out: minus(d.at, middle), tone: d.fill, drawn: true })) : [];
+  return [...sides, ...eyes];
+}));
+
 export function toSvg(rig, size = 640, from = 'corner') {
   const [TURN, TILT] = VIEWS[from].map((d) => (d * Math.PI) / 180);
   const eye = [Math.sin(TURN) * Math.cos(TILT), Math.sin(TILT), Math.cos(TURN) * Math.cos(TILT)];
@@ -59,22 +72,10 @@ export function toSvg(rig, size = 640, from = 'corner') {
   const flat = (p) => [dot(p, right), -dot(p, up)];
   const names = [...new Set(rig.parts.map((p) => p.part))];
   const faces = [];
-  for (const copy of rig.parts) {
-    for (const { box, corners: whole } of boxesOf(copy)) {
-      const corners = shaped(box, whole);
-      const middle = mean(corners);
-      const tone = toneOf(box.color) ?? HUES[names.indexOf(copy.part) % HUES.length];
-      for (const f of FACES) {
-        const pts = f.map((i) => corners[i]);
-        const at = mean(pts);
-        const out = minus(at, middle);
-        const long = Math.hypot(...out);
-        if (dot(out, eye) <= 1e-6) continue;
-        const light = 0.62 + 0.42 * Math.max(0, dot(out, [0.35, 0.85, 0.4]) / long);
-        faces.push({ far: dot(at, eye), pts: pts.map(flat), fill: lit(tone, light) });
-      }
-      if (box.kind === 'eye') for (const d of eyeOf(box, corners)) if (dot(minus(d.at, middle), eye) > 0) faces.push({ far: dot(d.at, eye), pts: d.pts.map(flat), fill: d.fill });
-    }
+  for (const f of facesOf(rig)) {
+    if (dot(f.out, eye) <= 1e-6) continue;
+    const light = 0.62 + 0.42 * Math.max(0, dot(f.out, [0.35, 0.85, 0.4]) / Math.hypot(...f.out));
+    faces.push({ far: dot(f.at, eye), pts: f.pts.map(flat), fill: f.drawn ? f.tone : lit(f.tone ?? HUES[names.indexOf(f.part) % HUES.length], light) });
   }
   faces.sort((a, b) => a.far - b.far);
   const all = faces.flatMap((f) => f.pts);

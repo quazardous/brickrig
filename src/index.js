@@ -8,7 +8,8 @@ export { resolve, PLATE } from './resolve.js';
 export { check } from './check.js';
 export { toLdraw } from './ldraw.js';
 export { poseOf } from './pose.js';
-export { toSvg } from './svg.js';
+export { facesOf, toSvg } from './svg.js';
+export { fill } from './fill.js';
 
 export { PROFILES } from './profiles.js';
 
