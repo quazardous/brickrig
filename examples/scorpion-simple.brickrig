@@ -7,6 +7,7 @@ model scorpion
   title "Scorpion, simply"
   gait wave
   color black
+  gap 0.4
 
 part shell
   O: * color orange

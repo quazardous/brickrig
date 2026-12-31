@@ -93,10 +93,12 @@ function piece(text, line) {
 }
 export const square = (a, b) => !DIRS[a].some((v, i) => v && DIRS[b][i]);
 
+const apart = (text, line) => (number(text, line) < 0 ? fail(line, 'a gap is 0 or more: use shift') : Number(text));
+
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], mirror: false, by: null, role: null, color: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, marks: [], mirror: false, by: null, role: null, color: null, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -131,7 +133,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, build: 'free', color: null, info: {}, gait: null, legend: {}, parts: [], moves: [] };
+  const model = { version: VERSION, name: null, build: 'free', color: null, gap: 0, info: {}, gait: null, legend: {}, parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -172,6 +174,7 @@ export function parse(text) {
     if (block === 'model') {
       const [k, ...v] = words(s);
       if (k === 'gait') model.gait = v.join(' ');
+      else if (k === 'gap') model.gap = apart(v[0], line);
       else if (k === 'color') model.color = choice(v[0], line, color);
       else if (k === 'build') {
         if (v[0] !== 'free' && v[0] !== 'real') fail(line, 'build is free or real');
@@ -195,6 +198,7 @@ export function parse(text) {
     }
     const list = words(s);
     if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
+    else if (list[0] === 'gap') block.gap = apart(list[1], line);
     else if (list[0] === 'color') block.color = choice(list[1], line, color);
     else if (list[0] === 'shift' || list[0] === 'pivot') {
       const what = list.shift();

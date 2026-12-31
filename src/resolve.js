@@ -114,8 +114,11 @@ export function resolve(model) {
     for (const [m, list] of marks) if (new Set(list.map((o) => o.y)).size > 1) fail(part, `mark ${m} is on several layers`);
     const xs = solid.map((o) => o.i);
     const across = (Math.min(...xs) + Math.max(...xs) + 1) / 2; // what is mirrored on it is so about this
+    // Half the gap to its parent, before its turning point, and as much after.
+    const gap = !anchor || part.layers.some((l) => l.rows.some((r) => r.includes('o'))) ? 0 : part.gap ?? (part.joints.length ? model.gap : 0);
+    const half = anchor ? DIRS[anchor.way].map((v) => (v * gap) / 2) : [0, 0, 0];
     // Its own frame: about its turning point; the root, in its middle, on the ground.
-    const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
+    const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i] - half[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
     const own = (p) => p.map((v, i) => v - origin[i]);
     readLegend(part, solid, { ...model.legend, ...part.legend });
     const pieces = groupsOf(solid);
@@ -150,7 +153,7 @@ export function resolve(model) {
         // `@` lies on the mark: level by the side that is held, else middle on middle.
         const spot = from.own(mean(spots.map(midOf)));
         const more = ((spots[0].high - anchor.high) * PLATE) / 2;
-        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + part.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
+        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + part.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
         const { aim } = spots[0];
         const about0 = about([0, -1, 0], aim); // all of it, about the mark
         const pivot = put(about0, drawn).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);

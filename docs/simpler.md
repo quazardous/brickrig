@@ -12,7 +12,7 @@ Comments left out; for LDraw, only the lines that place a piece.
 |---|---|---|---|---|---|---|
 | Scorpion 7269, every piece the same | 141 | 1926 | 60 | 37 | 2054 | 481 |
 | Robot 7910, every piece the same | 132 | 1741 | 48 | 25 | 1271 | 325 |
-| Scorpion, simply | 67 | 805 | 17 | 27 | 1736 | 351 |
+| Scorpion, simply | 68 | 815 | 18 | 27 | 1736 | 351 |
 | Ant | 65 | 851 | 20 | 41 | 2328 | 533 |
 | Crab | 74 | 880 | 24 | 30 | 1900 | 390 |
 | Walker | 66 | 660 | 11 | 19 | 1030 | 247 |

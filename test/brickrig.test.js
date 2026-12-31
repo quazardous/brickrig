@@ -56,6 +56,17 @@ test('joints turn the way they are told to', () => {
   assert.deepEqual(tip('twist 30'), [0, 0, 0]);
 });
 
+test('a gap: as far from its parent, turning in the middle of it', () => {
+  const at = (top, own) => {
+    const { rig } = read(model(`  ${top}\n${ROOT}part arm on body 1\n  ${own}\n  =\n  @#\n`));
+    return put(byId(rig, 'arm').matrix, byId(rig, 'arm').cells[0].at);
+  };
+  near(at('gap 1', 'lift 0'), [3.5, 0.6, 0]);
+  near(at('gap 1', 'gap 0.5'), [3, 0.6, 0]);
+  near(at('gap 1', 'role arm'), [2.5, 0.6, 0]); // nothing turns
+  near(at('gap 1', 'swing 90'), [2.5, 0.6, 1]);
+});
+
 test('a plate lies on a brick, and hangs under it', () => {
   const on = read(model(`${ROOT}part cap on body 1\n  -\n  @\n  -\n  #\n`)).rig;
   assert.ok(Math.abs(put(byId(on, 'cap').matrix, byId(on, 'cap').cells[0].at)[1] - 1.4) < 1e-9);

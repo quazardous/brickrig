@@ -37,6 +37,7 @@ model ant
 |---|---|
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
 | `color COLOR` | of all that has no other (section 7) |
+| `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
 | `build free` | the default: **what real bricks could not do is fine** |
 | `build real` | the reader also checks that it would hold and stand (section 9) |
 | `X: …` | legend for all parts (section 6) |
@@ -67,6 +68,7 @@ Lines of a part, before its drawing:
 | `swing`, `lift`, `twist` | joints (section 5) |
 | `shift DIR N [DIR N…]` | moves the part, in studs, from where its `@` puts it |
 | `pivot DIR N [DIR N…]` | moves its turning point only |
+| `gap N` | studs left between it and its parent, rather than what the model says |
 | `X: …` | legend for this part (section 6) |
 
 ### The drawing
@@ -92,6 +94,11 @@ the ground up and share their top left corner. Missing cells are empty.
   is on.
 - It turns about the middle of the face between its `@` and itself; or, with an `o`, about the
   middle of that cell. `@oAA` is a hinge plate: real ones turn one cell off their end.
+
+- Parts need not touch. With `gap 0.4`, a part starts 0.4 studs further from its parent, and
+  turns about the middle of that space. Small gaps, up to half a stud, look fine, keep a model from being huddled,
+  and leave room to bend. It is not drawn, and does nothing where there is an `o`, which is a
+  gap of one stud already.
 
 So a limb is drawn stretched out: `@##1` is a limb to the right, held on its left, two
 bricks and a mark for the next one.
