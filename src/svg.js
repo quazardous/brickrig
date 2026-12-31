@@ -2,6 +2,7 @@
 
 import { cross, mean } from './matrix.js';
 import { boxesOf } from './resolve.js';
+import { DIRS } from './parse.js';
 import { colorOf } from './ldraw.js';
 import { LOOK } from './pieces.js';
 
@@ -10,6 +11,25 @@ const FACES = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3,
 const HUES = ['#d9925c', '#5f9fcf', '#d8c060', '#d06060', '#58c088', '#a868c8', '#88c860', '#d870a8']; // a part without a color
 const minus = (a, b) => a.map((v, i) => v - b[i]);
 const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
+
+// What a kind of piece looks like, more or less: [how wide its far end is, where that end is].
+const FORM = { claw: [0.2, 'points'], horn: [0.2, 'points'], spike: [0.15, 'studs'], antenna: [0.35, 'studs'] };
+// The corners of a box, by three bits: x, y, z.
+function shaped(box, corners) {
+  const [thin, by] = FORM[box.kind] ?? [];
+  if (!thin) return corners;
+  const way = DIRS[box[by][0]];
+  const axis = way.findIndex((v) => v);
+  const far = way[axis] > 0 ? 1 : 0;
+  const ends = [0, 1].map((e) => mean(corners.filter((_, n) => ((n >> axis) & 1) === e)));
+  return corners.map((c, n) => {
+    const end = (n >> axis) & 1;
+    if (box.kind !== 'antenna' && end !== far) return c;
+    const k = box.kind === 'antenna' && end !== far ? 0.6 : thin;
+    const long = box.kind === 'antenna' && end === far ? 0.6 : 0; // it goes beyond its cell
+    return c.map((v, i) => ends[end][i] + (v - ends[end][i]) * k + (ends[far][i] - ends[1 - far][i]) * long);
+  });
+}
 
 const toneOf = (list) => {
   if (!list || list[0] === '*') return null;
@@ -25,7 +45,8 @@ export function toSvg(rig, size = 640) {
   const names = [...new Set(rig.parts.map((p) => p.part))];
   const faces = [];
   for (const copy of rig.parts) {
-    for (const { box, corners } of boxesOf(copy)) {
+    for (const { box, corners: whole } of boxesOf(copy)) {
+      const corners = shaped(box, whole);
       const middle = mean(corners);
       const tone = toneOf(box.color) ?? HUES[names.indexOf(copy.part) % HUES.length];
       for (const f of FACES) {

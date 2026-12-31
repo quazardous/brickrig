@@ -207,7 +207,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, profiles: [], rules: {}, color: null, gap: 0, info: {}, gait: null, legend: {}, variants: [], parts: [], moves: [] };
+  const model = { version: VERSION, name: null, profiles: [], rules: {}, color: null, gap: 0, info: {}, gait: null, legend: {}, kinds: {}, variants: [], parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -256,6 +256,7 @@ export function parse(text) {
     if (block === 'model') {
       const [k, ...v] = words(s);
       if (k === 'rule') model.rules = over(model.rules, rules(v.join(' '), line));
+      else if (k === 'kind') model.kinds[named(v[0], line, 'a kind of piece')] = choice(v[1] ?? fail(line, `${v[0]}: of which pieces?`), line, (t) => t);
       else if (k === 'gap') model.gap = apart(v[0], line);
       else if (k === 'gait') model.gait = v.join(' ');
       else if (k === 'profile') model.profiles.push(...v.map((n) => named(n, line, 'a profile')));

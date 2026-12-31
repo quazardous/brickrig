@@ -2,6 +2,7 @@
 // rest. Studs; x to the right of the drawing, y up, z to the front.
 
 import { DIRS, BrickrigError, allows } from './parse.js';
+import { KIND } from './pieces.js';
 import { about, cross, flip, mean, move, put, times } from './matrix.js';
 
 export const PLATE = 0.4; // studs
@@ -64,8 +65,15 @@ function axisOf(kind, way) {
   return cross(w, way === 'up' || way === 'down' ? DIRS.front : DIRS.up);
 }
 
+// Names of kinds, as the pieces they are; which kind is wanted.
+function named(list, kinds) {
+  const name = [...new Set(list.flatMap((n) => kinds[n] ?? [n]))];
+  const kind = list.find((n) => kinds[n]) ?? Object.keys(kinds).find((k) => kinds[k].includes(list[0])) ?? null;
+  return { name, kind };
+}
+
 // Each cell, with what the legend says of it: `1: A` is one of A's.
-function readLegend(part, cells, legend) {
+function readLegend(part, cells, legend, kinds) {
   for (const o of cells) {
     let def = legend[o.c];
     if (!def && /[A-Za-z]/.test(o.c)) fail(part, `nothing says what ${o.c} is`);
@@ -75,6 +83,7 @@ function readLegend(part, cells, legend) {
     def = legend[o.key];
     o.free = !def?.name || o.key === '#' || (def.name[0] === '*' && def.name.length === 1);
     o.def = o.free && !def?.name ? { ...legend['#'], ...(def?.color && { color: def.color }) } : def;
+    if (o.def?.name) o.def = { ...o.def, ...named(o.def.name, kinds) };
   }
 }
 
@@ -143,7 +152,7 @@ export function resolve(model) {
     // Its own frame: about its turning point; the root, in its middle, on the ground.
     const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i] - half[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
     const own = (p) => p.map((v, i) => v - origin[i]);
-    readLegend(part, solid, { ...model.legend, ...part.legend });
+    readLegend(part, solid, { ...model.legend, ...part.legend }, { ...KIND, ...model.kinds });
     const pieces = groupsOf(solid);
     const body = {
       cells: solid.filter((o) => o.free).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1], only: o.def?.name ?? null, color: look(o.def?.color, part) })),

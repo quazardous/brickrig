@@ -20,6 +20,18 @@ export const TWIN = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]
 // Not the same on their left and right, but so on their front and back.
 export const ENDED = new Set(['44301', '44302', '30540', '30541', '30386', '30387', '30383']);
 
+// Families of pieces that go by a name; a model may have its own (`kind`). A host may know
+// more of them, or draw its own.
+export const KIND = {
+  eye: ['98138', '6141'],
+  claw: ['15070', '49668'],
+  horn: ['53451', '13564'],
+  antenna: ['4592c01', '3957a', '3957b'],
+  spike: ['24482'],
+};
+// Their LDraw origin is at their foot: they stand on the floor of their cell.
+export const FOOT = new Set(['4592c01', '3957a', '3957b', '24482']);
+
 // Colors by their LDraw name, the common ones.
 export const COLOR = {
   black: 0, blue: 1, green: 2, dark_turquoise: 3, red: 4, dark_pink: 5, brown: 6, light_grey: 7, dark_grey: 8, light_blue: 9, bright_green: 10, pink: 13, yellow: 14, white: 15, tan: 19, purple: 22, orange: 25, magenta: 26, lime: 27, dark_tan: 28, trans_clear: 47, trans_red: 36, trans_yellow: 46, trans_blue: 33, trans_green: 34, reddish_brown: 70, light_bluish_grey: 71, dark_bluish_grey: 72, dark_red: 320, dark_green: 288, dark_blue: 272, sand_green: 378,

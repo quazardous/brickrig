@@ -6,8 +6,9 @@ model chunky_crab
   gait crawl
   gap 0.2
   rule bricks 80..96
-  E: 98138 color dark_bluish_grey
-  K: 15070 points front
+  E: eye color dark_bluish_grey
+  K: claw|* points front                 ; pointed rather, any piece if need be
+  A: antenna color dark_bluish_grey      ; one of these, nothing else
 
 ; legs open like a fan
 variant front
@@ -16,20 +17,26 @@ variant back
   aim -35
 
 part body
-  role body
   ; a thick block, its back flat and clear
+  role body
   =
-    .####.
+    ..##..
     ###1##
     ###6##
     ###3##
     .####.
   =
-    .#EE#.
-    #5##5#
-    ######
-    ######
     .####.
+    ######
+    ######
+    #5##5#
+    .#EE#.
+  =
+    ......
+    ......
+    ......
+    ......
+    .A..A.
 
 ; three pairs of legs, held deep inside the shell
 part femur on body 1:back 6 3:front mirror by ball
@@ -45,24 +52,26 @@ part tibia on femur 1 by hinge
   =
     @##
 
-; arms, from the middle of the shell, higher than the legs
+; arms, from the front of the shell, higher than the legs
 part arm on body 5 mirror by ball
   role arm
-  swing -30..45 rest 15
+  swing -20..60 rest 35
   lift -15..35 rest 10
+  shift right 0.6
   =
-    @##1
+    @#1
 
+; pincers: two pointed fingers, open towards the front
 part claw on arm 1 by hinge
   role jaw
-  swing -40..10 rest -10
+  swing 0..70 rest 40
   =
-    @#K
-    .##
+    .#K
+    @#.
+    .#K
 
 move attack 0.7s
-  0     arm swing 0, claw swing 0
-  0.3   arm swing 35, claw swing -35
-  0.45  event hit
-  0.6   claw swing 5
+  0     arm swing 35, claw swing 40
+  0.3   arm swing 0, claw swing 10
+  0.45  arm swing 60, claw swing 60, event hit
   1     rest

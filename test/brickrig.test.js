@@ -208,3 +208,9 @@ test('variants: on a mark, for what hangs on it, mirrored; the last one wins', (
   const x = (id) => put(of(id).matrix, [1, 0, 0]).map((v, i) => v - of(id).matrix[i * 4 + 3]);
   assert.ok(x('leg:2R')[2] > 0.4 && x('leg:2L')[2] > 0.4 && Math.abs(x('leg:1R')[2]) < 1e-9, 'both to the front');
 });
+
+test('kinds of pieces go by name: binding, or only suggested', () => {
+  const { rig } = read('model m\n  kind tail 24482|3957a\n  K: claw|*\n  A: antenna\n  T: tail\n  E: 98138\npart b\n  =\n    KATE\n');
+  assert.deepEqual(rig.parts[0].pieces.map((p) => [p.kind, p.name.join()]), [['claw', '15070,49668,*'], ['antenna', '4592c01,3957a,3957b'], ['tail', '24482,3957a'], ['eye', '98138']]);
+  assert.throws(() => read('model m\n  kind tail\npart b\n  =\n    #\n'), /of which pieces/);
+});

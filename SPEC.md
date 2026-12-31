@@ -50,6 +50,7 @@ model ant
 | `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
 | `profile NAME…` | which rules it goes by (section 9). `creative` by default: **what real bricks could not do is fine** |
 | `X: …` | legend for all parts (section 6) |
+| `kind NAME A\|B\|C` | a family of pieces (section 6) |
 | any other word | free information, kept as text (`title`, `author`, `speed`…) |
 
 ## 4. `part`
@@ -197,12 +198,31 @@ D: 6141 turn *                             ; or any way
 A legend is `X: [NAMES] [WORD VALUE…]`. It stands in the `model` (all parts) or in a part (that
 one). `X` is a letter but `o`, a digit, or `#`.
 
-**Choices.** `A|B|C` is one of these, the first preferred; `*` is any. A list without `*` is
-binding.
+**Must, or rather.** `A|B|C` is one of these, the first preferred; `*` is any. So a list
+without `*` is binding, and one that ends with it only suggests:
+
+```
+A: antenna                                 ; must be one of these
+K: claw|*                                  ; pointed rather, any piece if need be
+```
+
+A host that has none of the pieces of a binding list refuses the model, and says which it lacks.
+
+**Kinds.** A family of pieces goes by a name, wherever a piece number does:
+
+| Kind | Pieces | |
+|---|---|---|
+| `eye` | 98138, 6141 | round, flat |
+| `claw` | 15070, 49668 | a plate with a tooth: a fingertip, a toe. It looks where it `points` |
+| `horn` | 53451, 13564 | |
+| `antenna` | 4592c01, 3957a, 3957b | a lever, or a thin mast: it stands on the floor of its cell and goes beyond it |
+| `spike` | 24482 | the same |
+
+`kind NAME A|B|C`, in the model, makes another, or changes one of these: `kind tail 24482|3957a`.
 
 | Word | Meaning |
 |---|---|
-| NAMES | LDraw part numbers, or words the host knows (`eye`) |
+| NAMES | LDraw part numbers, kinds, or words the host knows |
 | `color` | section 7 |
 | `points DIR` | where the front of the piece looks (in LDraw, -z). Default `front` |
 | `studs DIR` | where its studs look (in LDraw, -y). Default `up`. With `front` or `back`, `points` is `down` by default |
@@ -323,7 +343,7 @@ What hosts read, if they would rather not parse the text. All in studs.
              pivot,          where it turns, in the frame of its parent
              joints: [ { kind, min, max, only, step, rest, axis } ],
              cells:  [ { at, size, only, color } ],
-             pieces: [ { name, points, studs, turn, shift, color, at, size } ],
+             pieces: [ { name, kind, points, studs, turn, shift, color, at, size } ],
              frame, matrix } ],
   moves: [ { name, seconds, keys: [ { at, set, rest, events } ] } ] }
 ```
