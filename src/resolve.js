@@ -30,7 +30,7 @@ const midOf = (o) => [o.i + 0.5, (o.y + o.high / 2) * PLATE, o.k + 0.5];
 function anchorOf(part, cells) {
   const [at, turns] = ['@', 'o'].map((c) => cells.filter((o) => o.c === c));
   if (!part.on) return at.length || turns.length ? fail(part, 'it is on nothing, and has an @ or an o') : null;
-  if (!at.length) fail(part, 'no @ says where it holds on');
+  if (!at.length) fail(part, 'no @ says where it holds on: put one where it meets the mark (in a layer of its own under the part, if it stands on it)');
   if (new Set(at.map((o) => o.y)).size > 1) fail(part, 'its @ are on several layers');
   const middle = mean(at.map(midOf));
   const own = cells.filter((o) => o.c !== '@' && o.c !== 'o');
