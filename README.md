@@ -46,7 +46,11 @@ program that builds the model, and by default, what real bricks could not do is 
 
 - [SPEC.md](SPEC.md): the whole syntax, on one page.
 - What repeats is drawn once: [a castle](examples/castle.brickrig), [a fir](examples/fir.brickrig),
-  [a palm tree](examples/palm.brickrig), [a cactus](examples/cactus.brickrig), [a flower](examples/flower.brickrig).
+  [a palm tree](examples/palm.brickrig), [a cactus](examples/cactus.brickrig), [a flower](examples/flower.brickrig),
+  [an old tree](examples/tree.brickrig). A size makes them young, a seed makes each its own:
+
+  ![Five plants, young and old, no two alike](examples/plants.png)
+
 - [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers, a
   [chunky crab](examples/chunky-crab.brickrig) that no real brick could make,
   and two real sets.
@@ -75,6 +79,7 @@ node bin/brickrig.mjs check  examples/ant.brickrig --profile real           # co
 node bin/brickrig.mjs check  examples/ant.brickrig --profile creative,game  # or a file of yours
 node bin/brickrig.mjs count  examples/ant.brickrig    # what each part is worth, with its copies
 node bin/brickrig.mjs svg    examples/ant.brickrig --from top   # a picture, from any side
+node bin/brickrig.mjs svg    examples/tree.brickrig --size 0.4 --seed 7   # a young one of its own
 node bin/brickrig.mjs ldraw  examples/ant.brickrig    # for LeoCAD, Studio, LDView…
 node bin/brickrig.mjs json   examples/ant.brickrig    # placed, for a game or a tool
 node --test

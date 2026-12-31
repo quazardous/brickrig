@@ -263,3 +263,50 @@ test('what cannot be repeated says so', () => {
   assert.throws(() => read(model('part a\n  =\n  (##.*3#')), /no row of cells/);
   assert.throws(() => read(model(`${ROOT}part b on body 1 x2\n  =\n  @#`)), /b has no mark 1/);
 });
+
+const TREE = 'part trunk\n  1: aim 0|180 step 90 size 1..0\n  =\n  #\n  =\n  1\n  repeat 2 x1..5\npart bough on trunk 1\n  color red|green|blue\n  lift -20..20\n  vary size 0.2, aim 10, lift 9, color\n  =\n  @#(#*0..4)\n';
+
+test('a count that goes from one to another is told by the size', () => {
+  const tree = (size) => read(model(TREE), { size }).rig;
+  assert.deepEqual([1, 0.5, 0.01].map((s) => tree(s).parts.length), [11, 7, 3]);
+  assert.deepEqual(tree(1).parts.slice(1).map((p) => p.cells.length), [5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
+  const { rig } = read(model(`${ROOT}part tail on body 1 x1..4\n  size 1..0.25\n  =\n  @1(#*0..4)\n`));
+  assert.deepEqual(rig.parts.slice(1).map((p) => [p.id, p.cells.length]), [['tail:x1', 5], ['tail:x2', 4], ['tail:x3', 3], ['tail:x4', 2]]);
+});
+
+test('nothing left of a part: neither it nor what is on it', () => {
+  const text = model(`${ROOT}part arm on body 1\n  =\n  @(1*0..1)\npart hand on arm 1\n  =\n  @#\nmove go\n  0 hand lift 10\n`.replace('part hand on arm 1\n', 'part hand on arm 1\n  lift 0..10\n'));
+  assert.deepEqual([1, 0.2].map((size) => read(text, { size }).rig.parts.length), [3, 1]);
+});
+
+test('chance: as drawn without a seed, always the same with one, no two alike', () => {
+  const tree = (o) => read(model(TREE), o).rig.parts;
+  const told = (parts) => parts.slice(1).map((p) => [p.aim, p.joints[0].rest, p.cells[0].color, p.cells.length]);
+  assert.deepEqual(tree({})[1].cells[0].color, ['red', 'green', 'blue']);
+  assert.deepEqual(told(tree({ seed: 7 })), told(tree({ seed: 7 })));
+  assert.notDeepEqual(told(tree({ seed: 7 })), told(tree({ seed: 8 })));
+  for (const [aim, lift, color] of told(tree({ seed: 7 }))) {
+    assert.ok(Math.min(...[0, 90, 180, 270, 360, 450, 540].map((a) => Math.abs(aim - a))) <= 10 && Math.abs(lift) <= 9 && color.length === 1);
+  }
+  const there = Array.from({ length: 200 }, (_, seed) => read(model(`${ROOT}part arm on body 1\n  chance 0.7\n  =\n  @#\n`), { seed }).rig.parts.length - 1);
+  assert.ok(Math.abs(there.reduce((a, b) => a + b) / 200 - 0.7) < 0.1);
+});
+
+test('grown, it is the same one', () => {
+  for (const name of ['fir', 'palm', 'tree']) {
+    const [young, old] = [0.5, 0.9].map((size) => read(example(`${name}.brickrig`), { size, seed: 3 }).rig.parts);
+    const [leaf] = name === 'fir' ? ['bough'] : name === 'palm' ? ['leaf'] : ['bough'];
+    const told = (parts) => parts.filter((p) => p.part === leaf).map((p) => `${p.aim.toFixed(2)} ${p.joints[0].rest.toFixed(2)} ${p.cells.at(-1)?.color}`);
+    assert.ok(told(young).length && told(young).every((t) => told(old).includes(t)), name);
+  }
+});
+
+test('one color for all of a model', () => {
+  const colors = (seed) => new Set(read(example('flower.brickrig'), { seed }).rig.parts.filter((p) => p.part === 'petal').map((p) => p.cells[0].color.join()));
+  const all = [1, 2, 3, 4, 5, 6, 7, 8].map(colors);
+  assert.ok(all.every((c) => c.size === 1) && new Set(all.map((c) => [...c][0])).size > 1);
+});
+
+test('sizes and chances that cannot be', () => {
+  for (const [bad, why] of [['  = x3..2\n  #', /1 to 200/], ['  vary shift 2\n  =\n  #', /what varies/], ['  vary size\n  =\n  #', /what varies/], ['  chance 2\n  =\n  #', /between 0 and 1/], ['  size -1\n  =\n  #', /0 or more/]]) assert.throws(() => read(model(`part a\n${bad}`)), why);
+});

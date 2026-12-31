@@ -45,6 +45,7 @@ model ant
 | Line | Meaning |
 |---|---|
 | `rule NAME …` | how loud a rule is, and what it asks for (section 9); in a part, for that part |
+| `vary color` | all of it takes the same one of its lists of colors (*Chance*, section 4) |
 | `gait NAME` | how it walks, a hint: `biped`, `trot`, `tripod`, `wave`, `crawl`, `hover`… |
 | `color COLOR` | of all that has no other (section 7) |
 | `gap N` | studs left between a part and its parent, for all parts that have a joint (section 4) |
@@ -85,6 +86,7 @@ Lines of a part, before its drawing:
 | `shift DIR N [DIR N…]` | moves the part, in studs, from where its `@` puts it |
 | `pivot DIR N [DIR N…]` | moves its turning point only |
 | `use VARIANT…` | variants for all its copies (below) |
+| `size A..B`, `vary …`, `chance N` | what may differ from one copy to another (below) |
 | `gap N` | studs left between it and its parent, rather than what the model says |
 | `X: …` | legend for this part (section 6) |
 
@@ -160,8 +162,37 @@ part tower                          part wall on tower 1 x4
 - For a motif that goes on from one part to the next, as battlements along a wall, have it whole in
   the middle of the part, half the space on each side: `.##.`, not `#..#`. None is ever cut in two.
 
+### Sizes
+
+A count may go from one to another: `= x2..8`, `repeat 2 x1..5`, `(#*0..3)`, `## x1..4`, `part trunk on foot 1 x2..9`.
+Which one is told by the **size** of the copy: the last at 1, the first at 0, and in between. So a
+part gets longer brick by brick; its bricks do not change.
+
+- The model is of size 1, unless who reads it asks for less: `brickrig svg fir.brickrig --size 0.3` is a
+  young one. A growing plant is one text.
+- A part has the size of what it is on, times that of its mark: `1: aim 0\|180 size 1..0.2` gives 1 to what is on the
+  first repetition of mark 1, 0.2 to what is on the last.
+- `size 0.5`, a line of a part, is once more. `size 1..0.3`, for one that goes end to end: from its first to its last.
+- Where nothing of its drawing is left (`(#*0..3)` alone, at 0), there is no such part, nor what is on it.
+
+### Chance
+
+Nothing changes without a **seed**: the model is as it is drawn, all of it, and that is what the rules
+look at. With one (`--seed 7`, any number or word), each copy is a little its own, always the same for a seed:
+
+| Line of a part | Meaning |
+|---|---|
+| `vary size 0.2, aim 15, lift 8` | up to so much more or less: of size, a share of it; of `aim`, `swing`, `lift`, `twist`, degrees, at rest and within its limits |
+| `vary color` | each copy takes one of the colors of its list (`color green\|dark_green`), at random. As a line of the `model`: all of it alike, for all lists (a flower's petals) |
+| `chance 0.8` | it is there 8 times in 10 |
+
+The same seed at another size is the same one, younger: what it had keeps its place, its angles, its color.
+On a mirrored part each side varies by itself.
+
+
 [A castle](examples/castle.brickrig), [a fir](examples/fir.brickrig), [a palm tree](examples/palm.brickrig),
-[a cactus](examples/cactus.brickrig) and [a flower](examples/flower.brickrig) are made so.
+[a cactus](examples/cactus.brickrig), [a flower](examples/flower.brickrig) and [an old tree](examples/tree.brickrig) are
+made so.
 
 ### Variants
 
@@ -288,6 +319,7 @@ Each cell of a kind is a piece of its own: `EE` is two eyes.
 | `lean DIR ANGLE` | leans: what is on top goes that way, its middle stays. `S: 54200 points front lean front 45` |
 | `shift DIR N…` | off its cells, in studs |
 | `aim ANGLE` | for a mark: what holds on to it is turned about the vertical, as by `swing`. A list, `0\|120\|240`: one copy each way |
+| `size A..B` | for a mark: the size of what holds on to it, from its first repetition to its last (section 4) |
 | `step ANGLE` | for a mark that repeats: so much more each time. `1: aim 0\|180 step 90` crosses the boughs of a trunk |
 
 - `DIR`: `right`, `left`, `up`, `down`, `front`, `back`. `points` and `studs` must be square.
@@ -415,6 +447,7 @@ What hosts read, if they would rather not parse the text. All in studs.
 ```
 { brickrig, name, info, gait,
   parts: [ { id, part, suffix, parent, mark, aim, flipped, role, by,
+             size,           0 to 1, or a little more by chance
              variants,       the names of its own, and of those above it
              pivot,          where it turns, in the frame of its parent
              joints: [ { kind, min, max, only, step, rest, axis } ],
@@ -435,6 +468,6 @@ What hosts read, if they would rather not parse the text. All in studs.
 
 ## 11. Not in 0.1
 
-Sizes that change from one repetition to the next (draw a part for each), bricks of one part that go into
+Bricks of one part that go into
 the next (a host may well do it), pistons and slides, closed loops, flexible parts, joints that drive one another, collision
 while moving, checks of pieces against their real connection points.

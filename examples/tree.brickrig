@@ -1,0 +1,82 @@
+brickrig 0.1
+
+; Boughs that fork, a tuft at the end of each, on roots that hold it up.
+model tree
+  title "Old tree"
+  profile creative
+  color reddish_brown
+
+part trunk
+  vary size 0.1
+  1: aim 0|90|180|270
+  2: aim 0|120|240 step 40 size 1..0.5
+  =
+    .1.
+    111
+    .1.
+  = x2..5
+    .#.
+    ###
+    .#.
+  =
+    .2.
+    222
+    .2.
+  = x1..3
+    .#.
+    ###
+    .#.
+  repeat 2 x1..3
+  =
+    ...
+    .3.
+
+part root on trunk 1
+  lift -10
+  =
+    .@.
+    @@@##
+    .@.
+
+part bough on trunk 2
+  lift 25
+  vary aim 20, lift 12, size 0.25
+  1: aim -35|35 size 0.7
+  =
+    .@.
+    @@@(#*1..4)1
+    .@.
+
+part twig on bough 1
+  lift -10
+  vary aim 15, lift 15, size 0.3
+  =
+    @(#*0..3)1
+
+part tuft on twig 1
+  color green|dark_green
+  vary size 0.3, color
+  =
+    ..#..
+    .###.
+    @####
+    .###.
+    ..#..
+  -
+    ...#.
+    ...#.
+
+part crown on trunk 3
+  color green
+  =
+    @
+  =
+    .###.
+    #####
+    #####
+    #####
+    .###.
+  =
+    ..#..
+    .###.
+    ..#..

@@ -1,6 +1,8 @@
 // The tree, placed: every copy of every part, its cells, its joints and where it is at
 // rest. Studs; x to the right of the drawing, y up, z to the front.
 
+import { around, luck } from './chance.js';
+import { along, countAt, layersAt } from './drawing.js';
 import { DIRS, BrickrigError, allows } from './parse.js';
 import { KIND } from './pieces.js';
 import { about, cross, flip, mean, move, put, times } from './matrix.js';
@@ -77,7 +79,7 @@ function readLegend(part, cells, legend, kinds) {
   for (const o of cells) {
     let def = legend[o.c];
     if (!def && /[A-Za-z]/.test(o.c)) fail(part, `nothing says what ${o.c} is`);
-    [o.aim, o.step] = [def?.aim ?? [0], def?.step ?? 0];
+    [o.aim, o.step, o.taper] = [def?.aim ?? [0], def?.step ?? 0, def?.size ?? [1, 1]];
     o.key = o.c;
     if (/[1-9]/.test(o.c) && def?.name?.length === 1 && legend[def.name[0]]) [o.key] = def.name;
     def = legend[o.key];
@@ -101,7 +103,7 @@ function groupsOf(cells) {
         group.push(n);
       }
     }
-    const { aim, step, ...def } = o.def;
+    const { aim, step, size, ...def } = o.def;
     pieces.push({ ...def, group });
   }
   return pieces;
@@ -112,9 +114,9 @@ function groupsOf(cells) {
 function placesOf(part, cells, m) {
   const by = new Map();
   for (const o of cells) if (o.c === m) by.set(o.tag, [...(by.get(o.tag) || []), o]);
-  return [...by.values()].flatMap((spots, n) => {
+  return [...by.values()].flatMap((spots, n, all) => {
     if (new Set(spots.map((o) => o.y)).size > 1) fail(part, `mark ${m} is on several layers`);
-    return spots[0].aim.map((a) => ({ spots, aim: a + n * spots[0].step }));
+    return spots[0].aim.map((a) => ({ spots, aim: a + n * spots[0].step, size: along(spots[0].taper, n, all.length) }));
   });
 }
 
@@ -140,102 +142,147 @@ function varied(part, joints, above, own) {
   return out;
 }
 
-export function resolve(model) {
-  const variantsOf = (part, names) => names.map((n) => model.variants.find((r) => r.name === n) ?? fail(part, `there is no variant ${n}`));
-  const known = new Map();
-  const look = (own, part) => own ?? part.color ?? model.color;
-  const parts = [];
-  for (const part of model.parts) {
-    const cells = cellsOf(part);
-    const solid = cells.filter((o) => o.c !== '@' && o.c !== 'o');
-    if (!solid.length) fail(part, 'it has no cell');
-    if (!part.on && known.size) fail(part, 'only the first part may be on nothing');
-    const from = part.on && (known.get(part.on) ?? fail(part, `there is no ${part.on} before it`));
-    const anchor = anchorOf(part, cells);
-    const xs = solid.map((o) => o.i);
-    const across = (Math.min(...xs) + Math.max(...xs) + 1) / 2; // what is mirrored on it is so about this
-    // Half the gap to its parent, before its turning point, and as much after.
-    const gap = !anchor || part.layers.some((l) => l.rows.some((r) => r.includes('o'))) ? 0 : part.gap ?? (part.joints.length ? model.gap : 0);
-    const half = anchor ? DIRS[anchor.way].map((v) => (v * gap) / 2) : [0, 0, 0];
-    // Its own frame: about its turning point; the root, in its middle, on the ground.
-    const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i] - half[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
-    const own = (p) => p.map((v, i) => v - origin[i]);
-    readLegend(part, solid, { ...model.legend, ...part.legend }, { ...KIND, ...model.kinds });
-    const marks = new Map([...new Set(solid.map((o) => o.c))].filter((c) => /[1-9]/.test(c)).map((m) => [m, placesOf(part, solid, m)]));
-    const pieces = groupsOf(solid);
-    const body = {
-      cells: solid.filter((o) => o.free).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1], only: o.def?.name ?? null, color: look(o.def?.color, part) })),
-      pieces: pieces.map(({ group, ...p }) => {
+// A part drawn at a size: its cells, pieces and marks, in its own frame. null: nothing is
+// left of it.
+function shapeOf(model, part, size) {
+  const look = (own) => own ?? part.color ?? model.color;
+  const layers = layersAt(part.drawing, size);
+  const cells = cellsOf({ layers });
+  const solid = cells.filter((o) => o.c !== '@' && o.c !== 'o');
+  if (!solid.length) return null;
+  const anchor = anchorOf(part, cells);
+  const xs = solid.map((o) => o.i);
+  const across = (Math.min(...xs) + Math.max(...xs) + 1) / 2; // what is mirrored on it is so about this
+  // Half the gap to its parent, before its turning point, and as much after.
+  const gap = !anchor || layers.some((l) => l.rows.some((r) => r.includes('o'))) ? 0 : part.gap ?? (part.joints.length ? model.gap : 0);
+  const half = anchor ? DIRS[anchor.way].map((v) => (v * gap) / 2) : [0, 0, 0];
+  // Its own frame: about its turning point; the root, in its middle, on the ground.
+  const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i] - half[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
+  const own = (p) => p.map((v, i) => v - origin[i]);
+  readLegend(part, solid, { ...model.legend, ...part.legend }, { ...KIND, ...model.kinds });
+  const marks = new Map([...new Set(solid.map((o) => o.c))].filter((c) => /[1-9]/.test(c)).map((m) => [m, placesOf(part, solid, m)]));
+  return {
+    anchor,
+    marks,
+    own,
+    half,
+    across: across - origin[0],
+    body: {
+      cells: solid.filter((o) => o.free).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1], only: o.def?.name ?? null, color: look(o.def?.color) })),
+      pieces: groupsOf(solid).map(({ group, ...p }) => {
         const lo = [0, 1, 2].map((n) => Math.min(...group.map((o) => [o.i, o.y * PLATE, o.k][n])));
         const hi = [0, 1, 2].map((n) => Math.max(...group.map((o) => [o.i + 1, (o.y + o.high) * PLATE, o.k + 1][n])));
-        return { ...p, color: look(p.color, part), at: own(lo.map((v, n) => (v + hi[n]) / 2)), size: lo.map((v, n) => hi[n] - v) };
+        return { ...p, color: look(p.color), at: own(lo.map((v, n) => (v + hi[n]) / 2)), size: lo.map((v, n) => hi[n] - v) };
       }),
+    },
+  };
+}
+
+const turned = (frame, joints) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
+  const j = joints.find((o) => o.kind === kind);
+  return j ? times(t, about(j.axis, j.rest)) : t;
+}, frame);
+
+// size: 1 as drawn, less for a small one. seed: which one of its kind it is; null, as drawn.
+export function resolve(model, { size: whole = 1, seed = null } = {}) {
+  const drawn = whole === 1 && seed === null;
+  const variantsOf = (part, names) => names.map((n) => model.variants.find((r) => r.name === n) ?? fail(part, `there is no variant ${n}`));
+  const known = new Map();
+  const parts = [];
+  for (const part of model.parts) {
+    if (!part.on && known.size) fail(part, 'only the first part may be on nothing');
+    const from = part.on && (known.get(part.on) ?? fail(part, `there is no ${part.on} before it`));
+    const shapes = new Map();
+    const shape = (size) => {
+      const key = size.toFixed(3);
+      if (!shapes.has(key)) shapes.set(key, shapeOf(model, part, size));
+      return shapes.get(key);
     };
-    const joints = part.joints.map((j) => ({ ...j, axis: axisOf(j.kind, anchor?.way ?? 'up') }));
-    const info = { part, anchor, marks, own, across: across - origin[0], copies: [] };
+    if (!shape(1)) fail(part, 'it has no cell');
+    // By chance, so much more or less of that for that copy.
+    const differs = (what, key) => (seed === null || !part.vary[what] ? 0 : around(part.vary[what], seed, key, what));
+    const sizeOf = (size, key) => Math.max(0, size * (1 + differs('size', key)));
+    const jointsOf = (joints, way, key) => joints.map((j) => {
+      const by = j.only ? 0 : differs(j.kind, key);
+      const rest = j.min === j.max ? j.rest + by : Math.min(j.max, Math.max(j.min, j.rest + by));
+      return { ...j, ...(j.min === j.max && { min: rest, max: rest }), rest, axis: j.axis ?? axisOf(j.kind, way) };
+    });
+    // One of the colors told, all over it.
+    const painted = (body, key) => {
+      if (seed === null || !(part.vary.color || model.alike)) return body;
+      const n = luck(seed, part.vary.color ? key : '', 'color');
+      const one = (list) => list.map((b) => ({ ...b, color: b.color?.length > 1 ? [b.color[Math.floor(n * b.color.length)]] : b.color }));
+      return { cells: one(body.cells), pieces: one(body.pieces) };
+    };
+    const info = { part, shape: shape(1), copies: [] };
     known.set(part.name, info);
-    const add = ({ stem, link, ...o }) => {
+    const add = ({ stem, link, first, of, base, shape, key, ...o }) => {
       if (part.side && o.suffix.match(/[RL]/)?.[0] !== part.side) return;
-      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, ...body, ...o };
-      info.copies.push({ ...copy, stem, link });
+      const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, ...painted(shape.body, key), ...o };
+      info.copies.push({ ...copy, stem, link, first, of, base, shape, key });
       parts.push(copy);
     };
-    const turned = (frame, joints) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
-      const j = joints.find((o) => o.kind === kind);
-      return j ? times(t, about(j.axis, j.rest)) : t;
-    }, frame);
     if (!part.on) {
       const frame = move([0, 0, 0]);
       const own = variantsOf(part, part.use);
-      const { joints: held } = varied(part, joints, [], own);
-      add({ suffix: '', stem: '', link: 1, parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, variants: own, joints: held, frame, matrix: turned(frame, held) });
+      const size = sizeOf(whole * part.size[0], part.name);
+      const joints = jointsOf(varied(part, part.joints, [], own).joints, 'up', part.name);
+      add({ suffix: '', stem: '', link: 1, of: 1, base: size, size, key: part.name, first: part.name, shape: shape(size) ?? fail(part, `at size ${size}, nothing is left of it`), parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, variants: own, joints, frame, matrix: turned(frame, joints) });
       continue;
     }
     // On that mark of that copy; link: how many of it there are up to there, end to end.
-    const hang = (up, from, m, link) => {
+    const hang = (up, m, link) => {
       const own = variantsOf(part, [...part.use, ...part.variants[m]]);
-      const set = varied(part, joints, up.variants, own);
-      const held = set.joints.map((j) => ({ ...j, axis: j.axis ?? axisOf(j.kind, anchor.way) }));
-      const places = from.marks.get(m) ?? fail(part, `${from.part.name} has no mark ${m}`);
-      places.forEach(({ spots, aim: turn }, n) => {
-        // `@` lies on the mark: level by the side that is held, else middle on middle.
-        const spot = from.own(mean(spots.map(midOf)));
-        const more = ((spots[0].high - anchor.high) * PLATE) / 2;
-        const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + set.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
-        const aim = turn + (link > 1 ? 0 : set.aim);
-        const about0 = about([0, -1, 0], aim); // all of it, about the mark
-        const pivot = put(about0, drawn).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);
-        const placed = times(move(pivot), about0);
-        const suffix = `${link > 1 ? up.stem : up.suffix}${part.marks.length > 1 ? m : ''}${places.length > 1 ? `.${n + 1}` : ''}`;
-        const frame = times(up.matrix, placed);
-        const variants = link > 1 ? up.variants : [...up.variants, ...own];
-        const at = { parent: up.id, mark: m, pivot, aim, variants, joints: held };
-        const put1 = (stem, o) => add({ ...at, ...o, stem, link, suffix: part.chain > 1 ? `${stem}x${link}` : stem });
-        if (!part.mirror || link > 1) {
-          put1(suffix, { flipped: up.flipped, frame, matrix: turned(frame, held) });
-          return;
+      const set = varied(part, part.joints, up.variants, own);
+      const places = up.shape.marks.get(m);
+      if (!places) {
+        // A mark that is not there at that size, or not at all.
+        if (!(link > 1 ? info : from).shape.marks.has(m)) fail(part, `${up.part} has no mark ${m}`);
+        return;
+      }
+      places.forEach(({ spots, aim: turn, size: share }, n) => {
+        const stem = `${link > 1 ? up.stem : up.suffix}${part.marks.length > 1 ? m : ''}${places.length > 1 ? `.${n + 1}` : ''}`;
+        for (const side of part.mirror && link === 1 ? ['R', 'L'] : ['']) {
+          // Its name for chance: the same whatever the size, and however long what it is at the end of.
+          const key = link > 1 ? `${up.first}x${link}` : `${m === from.part.marks[0] ? up.first : up.key}/${part.name}${m}.${n}${side}`;
+          if (seed !== null && link === 1 && luck(seed, key, 'chance') >= part.chance) continue;
+          const base = link > 1 ? up.base * share : sizeOf(up.size * share, key);
+          const of = link > 1 ? up.of : part.chain ? countAt(part.chain, base) : 1;
+          const size = base * along(part.size, link - 1, of);
+          const it = link <= of && shape(size);
+          if (!it) continue;
+          const { anchor, half } = it;
+          // `@` lies on the mark: level by the side that is held, else middle on middle.
+          const spot = up.shape.own(mean(spots.map(midOf)));
+          const more = ((spots[0].high - anchor.high) * PLATE) / 2;
+          const at = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + set.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
+          const aim = turn + (link > 1 ? 0 : set.aim) + differs('aim', key);
+          const about0 = about([0, -1, 0], aim); // all of it, about the mark
+          const pivot = put(about0, at).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);
+          const placed = times(move(pivot), about0);
+          const over = side === 'L' && flip(up.shape.across);
+          const frame = times(up.matrix, over ? times(over, placed) : placed);
+          const joints = jointsOf(set.joints, anchor.way, key);
+          const variants = link > 1 ? up.variants : [...up.variants, ...own];
+          add({ parent: up.id, mark: m, pivot: over ? put(over, pivot) : pivot, aim, variants, joints, stem: stem + side, link, first: link > 1 ? up.first : key, of, base, size, key, shape: it, suffix: part.chain ? `${stem}${side}x${link}` : stem + side, flipped: up.flipped !== !!over, frame, matrix: turned(frame, joints) });
         }
-        const over = flip(from.across);
-        const other = times(up.matrix, times(over, placed));
-        put1(`${suffix}R`, { flipped: up.flipped, frame, matrix: turned(frame, held) });
-        put1(`${suffix}L`, { flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other, held) });
       });
     };
     for (const up of from.copies) {
       // Of what goes end to end, that mark holds the next one: only the last has it free.
-      for (const m of part.marks) if (up.link === from.part.chain || m !== from.part.marks[0]) hang(up, from, m, 1);
+      for (const m of part.marks) if (up.link === up.of || m !== from.part.marks[0]) hang(up, m, 1);
     }
-    for (let link = 2; link <= part.chain; link++) for (const up of info.copies.filter((c) => c.link === link - 1)) hang(up, info, part.marks[0], link);
-    if (!info.copies.length) fail(part, `none of it is on that side: neither it nor ${part.on} is mirrored`);
+    for (let link = 2; link <= (part.chain?.max ?? 1); link++) for (const up of info.copies.filter((c) => c.link === link - 1)) hang(up, part.marks[0], link);
+    if (drawn && !info.copies.length) fail(part, `none of it is on that side: neither it nor ${part.on} is mirrored`);
   }
   // Its lowest point is on the ground.
   const low = Math.min(...parts.flatMap(cornersOf).map((p) => p[1]));
   const lift = move([0, -low, 0]);
   for (const p of parts) [p.frame, p.matrix] = [times(lift, p.frame), times(lift, p.matrix)];
-  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, parts: parts.map((p) => ({ ...p, variants: p.variants.map((r) => r.name) })), moves: movesOf(model, known) };
+  return { brickrig: model.version, name: model.name, info: model.info, gait: model.gait, parts: parts.map((p) => ({ ...p, variants: p.variants.map((r) => r.name) })), moves: movesOf(model, known, drawn) };
 }
 
-function movesOf(model, known) {
+function movesOf(model, known, drawn) {
   return model.moves.map((m) => {
     let last = -1;
     for (const k of m.keys) {
@@ -244,6 +291,7 @@ function movesOf(model, known) {
       last = k.at;
       for (const s of k.set) {
         const info = known.get(s.part) ?? no(`there is no ${s.part}`);
+        if (!drawn) continue; // looked over as it is drawn: not all of it may be there now
         if (s.copy && !info.copies.some((c) => c.suffix === s.copy)) no(`there is no ${s.part}:${s.copy}`);
         const j = info.copies.filter((c) => !s.copy || c.suffix === s.copy).flatMap((c) => c.joints).filter((o) => o.kind === s.joint);
         if (!j.length) no(`${s.part} does not ${s.joint}`);

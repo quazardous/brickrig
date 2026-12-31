@@ -7,14 +7,16 @@ model palm
 
 part foot
   color reddish_brown
+  vary size 0.2
   =
     .#.
     #1#
     .#.
 
-part trunk on foot 1 x6
+part trunk on foot 1 x2..9
   color reddish_brown
-  lift 0..15 rest 6
+  lift 0..15 rest 5
+  vary aim 25, lift 5
   -
     @
   =
@@ -29,19 +31,21 @@ part crown on trunk 1
     1
 
 part leaf on crown 1
-  color green
-  lift -40..30 rest 25
+  color green|bright_green
+  lift -40..40 rest 25
+  chance 0.9
+  vary aim 12, lift 12, size 0.2, color
   -
-    .#.
-    @#1
-    .#.
+    .(#*0..1).
+    @(#*1..2)1
+    .(#*0..1).
 part tip on leaf 1
   color green
   lift -80..0 rest -50
   -
-    .#..
-    @###
-    .#..
+    .#.
+    @(#*1..3)
+    .#.
 
 move wind 3s
   0   rest

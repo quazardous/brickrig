@@ -31,9 +31,9 @@ export function check(rig, model, rules) {
   };
   for (const p of model.parts) {
     for (const m of new Set(p.layers.flatMap((l) => l.rows.join('').match(/[1-9]/g) || []))) {
-      if (!model.parts.some((o) => (o.on === p.name || (o === p && p.chain > 1)) && o.marks.includes(m))) say('unused-mark', p.name, `nothing is on its mark ${m}`);
+      if (!model.parts.some((o) => (o.on === p.name || (o === p && p.chain)) && o.marks.includes(m))) say('unused-mark', p.name, `nothing is on its mark ${m}`);
     }
-    const missed = fill(rig.parts.find((o) => o.part === p.name).cells).missed;
+    const missed = fill(rig.parts.find((o) => o.part === p.name)?.cells ?? []).missed;
     if (missed) say('unfilled', p.name, `${missed} of its free cells cannot be filled with what they may be`);
   }
   for (const v of model.variants) {

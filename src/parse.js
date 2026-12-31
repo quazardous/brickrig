@@ -1,5 +1,7 @@
 // Text to a tree, as written: nothing is placed yet (see resolve.js).
 
+import { layersAt } from './drawing.js';
+
 export const VERSION = '0.1';
 export const JOINTS = ['swing', 'lift', 'twist'];
 export const DIRS = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1] };
@@ -29,6 +31,8 @@ export const RULES = {
 };
 const HEIGHT = { '=': 3, '-': 1 }; // of a layer, in plates
 const MOST = 200; // times
+// What may differ from one copy to another: true, by so much.
+const VARIES = { size: true, aim: true, swing: true, lift: true, twist: true, color: false };
 
 export class BrickrigError extends Error {
   constructor(message, line) {
@@ -97,9 +101,9 @@ export const allows = (j, angle) => angle >= j.min && angle <= j.max && (!j.only
 // `K: 15070 points front studs up color 4`, `#: 3001|3003 color 4|14`, `1: A aim 45`
 function piece(text, line) {
   const list = words(text);
-  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: [0], step: 0, lean: null };
+  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: [0], step: 0, size: [1, 1], lean: null };
   if (!list.length) fail(line, 'something was expected after ":"');
-  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim', 'step', 'lean'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
+  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim', 'step', 'size', 'lean'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
   const every = (l) => (l.includes('*') ? [...new Set([...l.filter((v) => v !== '*'), ...Object.keys(DIRS)])] : l);
   while (list.length) {
     const key = list.shift();
@@ -108,9 +112,10 @@ function piece(text, line) {
     else if (key === 'color') out.color = choice(list.shift(), line, color);
     else if (key === 'shift') out.shift = offset(list, line);
     else if (key === 'aim') out.aim = (list.shift() ?? '').split('|').map((t) => number(t, line));
+    else if (key === 'size') out.size = sizes(list.shift(), line);
     else if (key === 'step') out.step = number(list.shift(), line);
     else if (key === 'lean') out.lean = { way: direction(list.shift(), line), angle: number(list.shift(), line) };
-    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, lean, color, shift, aim, step)`);
+    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, lean, color, shift, aim, step, size)`);
   }
   out.points ??= [out.studs[0] === 'front' || out.studs[0] === 'back' ? 'down' : 'front'];
   if (!out.points.some((p) => square(p, out.studs[0]))) fail(line, `a piece cannot point ${out.points[0]} with its studs ${out.studs[0]}`);
@@ -159,30 +164,31 @@ export function parseProfile(text) {
   return out;
 }
 
-const times = (text, line) => (/^[1-9]\d*$/.test(text) && Number(text) <= MOST ? Number(text) : fail(line, `x${text}: 1 to ${MOST} times`));
+// `6`, or `2..6`: by the size of the copy.
+const times = (text, line) => {
+  const [, a, b] = text.match(/^(\d+)(?:\.\.(\d+))?$/) ?? fail(line, `"${text}" is no number of times`);
+  const out = { min: Number(a), max: Number(b ?? a) };
+  if (out.max < Math.max(1, out.min) || out.max > MOST) fail(line, `"${text}": 1 to ${MOST} times`);
+  return out;
+};
+// `1..0.3`, `0.5`: sizes, from the first to the last.
+const sizes = (text, line) => {
+  const [a, b] = (text ?? '').split('..').map((t) => number(t, line));
+  if (a < 0 || b < 0) fail(line, 'a size is 0 or more');
+  return [a, b ?? a];
+};
 
-// A row, its motifs written out: `#(##..*3)#`. tags: of each cell, which repetition it is of.
-function rowOf(text, line) {
-  let row = '';
-  const tags = [];
-  const bits = text.match(/\([^()]*\)|[^()]+|[()]/g);
-  bits.forEach((bit, n) => {
-    const [, motif, count] = bit.match(/^\(([^*]+)\*(\d+)\)$/) ?? [null, bit, null];
-    if (!/^[.#@1-9A-Za-z]+$/.test(motif)) fail(line, `"${text}" is no row of cells`);
-    for (let k = 0; k < (count ? times(count, line) : 1); k++) {
-      row += motif;
-      tags.push(...[...motif].map(() => (count ? `${n}.${k} ` : '')));
-    }
-  });
-  return { row, tags };
-}
-// Layers, so many times one on the other.
-const again = (layers, count) => (count === 1 ? layers : Array.from({ length: count }, (_, k) => layers.map((l) => ({ ...l, tags: l.tags.map((r) => r.map((t) => `${k} ${t}`)) }))).flat());
+// `#(##..*3)#`, cut in its motifs.
+const rowOf = (text, line) => text.match(/\([^()]*\)|[^()]+|[()]/g).map((bit) => {
+  const [, motif, count] = bit.match(/^\(([^*]+)\*([\d.]+)\)$/) ?? [null, bit, null];
+  if (!/^[.#@1-9A-Za-z]+$/.test(motif)) fail(line, `"${text}" is no row of cells`);
+  return { motif, count: count && times(count, line) };
+});
 
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, chain: 1, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, rules: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, chain: null, size: [1, 1], vary: {}, chance: 1, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, rules: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, drawing: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -193,7 +199,7 @@ function partHead(list, line) {
         part.variants[mark] = names.map((r) => named(r, line));
       }
       if (!part.marks.length) fail(line, `on which mark of ${part.on}?`);
-      if (/^x\d+$/.test(list[0] ?? '')) {
+      if (/^x\d/.test(list[0] ?? '')) {
         part.chain = times(list.shift().slice(1), line);
         if (part.marks.length > 1) fail(line, 'what is repeated end to end goes on one mark');
       }
@@ -239,7 +245,7 @@ function key(text, line) {
 }
 
 export function parse(text) {
-  const model = { version: VERSION, name: null, profiles: [], rules: {}, color: null, gap: 0, info: {}, gait: null, legend: {}, kinds: {}, variants: [], parts: [], moves: [] };
+  const model = { version: VERSION, name: null, profiles: [], rules: {}, color: null, gap: 0, alike: false, info: {}, gait: null, legend: {}, kinds: {}, variants: [], parts: [], moves: [] };
   let block = null; // 'model', a part or a move
   let layer = null;
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -290,6 +296,7 @@ export function parse(text) {
       if (k === 'rule') model.rules = over(model.rules, rules(v.join(' '), line));
       else if (k === 'kind') model.kinds[named(v[0], line, 'a kind of piece')] = choice(v[1] ?? fail(line, `${v[0]}: of which pieces?`), line, (t) => t);
       else if (k === 'gap') model.gap = apart(v[0], line);
+      else if (k === 'vary') model.alike = v.join(' ') === 'color' || fail(line, 'for the whole model, only its color varies');
       else if (k === 'gait') model.gait = v.join(' ');
       else if (k === 'profile') model.profiles.push(...v.map((n) => named(n, line, 'a profile')));
       else if (k === 'color') model.color = choice(v[0], line, color);
@@ -303,31 +310,36 @@ export function parse(text) {
     }
     const [, high, count] = s.match(/^([=-])(?:\s+x(\S+))?$/) ?? [];
     if (high) {
-      layer = { high: HEIGHT[high], line, rows: [], tags: [] };
-      block.layers.push({ list: [layer], times: count ? times(count, line) : 1 });
+      layer = { high: HEIGHT[high], line, rows: [] };
+      block.drawing.push(count ? { list: [layer], count: times(count, line) } : layer);
       return;
     }
     const [, last, more] = s.match(/^repeat\s+(\d+)\s+x(\S+)$/) ?? [];
     if (last) {
-      if (!Number(last) || Number(last) > block.layers.length) fail(line, `there are not ${last} layers to repeat`);
-      block.layers.push({ list: block.layers.splice(-Number(last)).flatMap((l) => again(l.list, l.times)), times: times(more, line) });
+      if (!Number(last) || Number(last) > block.drawing.length) fail(line, `there are not ${last} layers to repeat`);
+      block.drawing.push({ list: block.drawing.splice(-Number(last)), count: times(more, line) });
       layer = null;
       return;
     }
     if (layer) {
       const [, cells, deep] = s.match(/^(\S+?)(?:\s+x(\S+))?$/) ?? fail(line, `"${s}" is no row of cells`);
-      const { row, tags } = rowOf(cells, line);
-      for (let k = 0, n = deep ? times(deep, line) : 1; k < n; k++) {
-        layer.rows.push(row);
-        layer.tags.push(deep ? tags.map((t) => `r${k} ${t}`) : tags);
-      }
+      layer.rows.push({ bits: rowOf(cells, line), deep: deep ? times(deep, line) : null });
       return;
     }
     const list = words(s);
     if (list[0] === 'rule') Object.assign(block.rules, rules(list.slice(1).join(' '), line));
     else if (list[0] === 'role') block.role = list[1] ?? fail(line, 'what role?');
     else if (list[0] === 'use') block.use.push(...list.slice(1).map((r) => named(r, line)));
-    else if (list[0] === 'gap') block.gap = apart(list[1], line);
+    else if (list[0] === 'size') block.size = sizes(list[1], line);
+    else if (list[0] === 'chance') {
+      block.chance = number(list[1], line);
+      if (block.chance < 0 || block.chance > 1) fail(line, 'a chance is between 0 and 1');
+    } else if (list[0] === 'vary') {
+      for (const [what, by, ...more] of s.slice(4).split(',').map(words)) {
+        if (!(what in VARIES) || more.length || (by === undefined) === VARIES[what]) fail(line, `"${[what, by].join(' ').trim()}": what varies is size, aim, swing, lift or twist, by so much, or color`);
+        block.vary[what] = VARIES[what] ? Math.abs(number(by, line)) : 1;
+      }
+    } else if (list[0] === 'gap') block.gap = apart(list[1], line);
     else if (list[0] === 'color') block.color = choice(list[1], line, color);
     else if (list[0] === 'shift' || list[0] === 'pivot') {
       const what = list.shift();
@@ -339,7 +351,7 @@ export function parse(text) {
       block.joints.push(j);
     }
   });
-  for (const p of model.parts) p.layers = p.layers.flatMap((l) => again(l.list, l.times));
+  for (const p of model.parts) p.layers = layersAt(p.drawing, 1);
   if (!model.name) fail(0, 'no model');
   if (!model.parts.length) fail(0, 'no part');
   return model;

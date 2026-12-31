@@ -6,27 +6,30 @@ model cactus
   color green
 
 part trunk
-  1: aim 0|180 step 90
-  = x2
+  vary size 0.2
+  1: aim 0|180 step 90 size 1..0.4
+  = x1..2
     ##
     ##
   =
     11
     11
-  = x2
+  = x1..2
     ##
     ##
-  repeat 2 x2
+  repeat 2 x1..2
   =
     ##
     ##
 
 part elbow on trunk 1
+  chance 0.6
+  vary size 0.3
   =
     @@#1
     @@..
 part arm on elbow 1
   =
     @
-  = x3
+  = x1..4
     #

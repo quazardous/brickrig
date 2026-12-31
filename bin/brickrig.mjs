@@ -7,10 +7,10 @@ import { fill } from '../src/fill.js';
 import { worth } from '../src/resolve.js';
 
 const OUT = { check: null, count: countOf, json: (rig) => `${JSON.stringify(rig, null, 1)}\n`, ldraw: toLdraw, svg: (rig) => toSvg(rig, 640, said.from) };
-const { values: said, positionals } = parseArgs({ allowPositionals: true, options: { profile: { type: 'string' }, from: { type: 'string', default: 'corner' } } });
+const { values: said, positionals } = parseArgs({ allowPositionals: true, options: { profile: { type: 'string' }, from: { type: 'string', default: 'corner' }, size: { type: 'string', default: '1' }, seed: { type: 'string' } } });
 const [what, file, move, at] = positionals;
-if (!(what in OUT) || !file || !VIEWS[said.from]) {
-  console.error(`brickrig check|count|json|ldraw|svg <file.brickrig> [move [moment, 0 to 1]] [--profile creative,tidy,solid,real,game,<file>] [--from ${Object.keys(VIEWS).join('|')}]`);
+if (!(what in OUT) || !file || !VIEWS[said.from] || !(Number(said.size) > 0)) {
+  console.error(`brickrig check|count|json|ldraw|svg <file.brickrig> [move [moment, 0 to 1]] [--profile creative,tidy,solid,real,game,<file>] [--from ${Object.keys(VIEWS).join('|')}] [--size 0..1] [--seed N]`);
   process.exit(2);
 }
 // What each part is worth, and all of its copies: where a budget goes.
@@ -24,7 +24,8 @@ function countOf(rig) {
 }
 // Profiles, by commas: those we have, or files, that go by the names they give themselves.
 function wants() {
-  if (!said.profile) return {};
+  const own = { size: Number(said.size), seed: said.seed ?? null };
+  if (!said.profile) return own;
   const profiles = {};
   const use = said.profile.split(',').map((one) => {
     if (PROFILES[one]) return one;
@@ -33,7 +34,7 @@ function wants() {
     profiles[name] = text;
     return name;
   });
-  return { use, profiles };
+  return { ...own, use, profiles };
 }
 
 try {

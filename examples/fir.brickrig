@@ -1,46 +1,28 @@
 brickrig 0.1
 
-; Boughs in rings, each ring turned by half a quarter from the one below.
+; Boughs in rings, each ring turned from the one below, and shorter. A young one has fewer.
 model fir
   title "Fir"
   profile creative
-  color green
 
 part trunk
   color reddish_brown
-  1: aim 0|90|180|270 step 45
-  2: aim 0|90|180|270 step 45
-  3: aim 0|90|180|270
-  = x2
+  vary size 0.15
+  1: aim 0|90|180|270 step 45 size 1..0.15
+  = x1..2
     #
   =
     1
+  repeat 1 x2..9
   =
-    #
-  repeat 2 x2
-  =
-    2
-  =
-    #
-  repeat 2 x2
-  =
-    3
-  = x2
-    #
+    G
+  G: * color green
 
-part low on trunk 1
-  lift -15
-  =
-    .###.
-    @####
-    .###.
-part mid on trunk 2
+part bough on trunk 1
+  color green|dark_green
   lift -20
+  vary size 0.2, aim 12, lift 8, color
   =
-    .##.
-    @###
-    .##.
-part high on trunk 3
-  lift -25
-  =
-    @##
+    ..(#*0..2).
+    @#(#*0..3)
+    ..(#*0..2).

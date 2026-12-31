@@ -3,15 +3,18 @@ brickrig 0.1
 model flower
   title "Flower"
   profile creative tidy
+  vary color
 
 part stem
   color green
-  2: aim 0|180
-  = x2
+  vary size 0.2
+  2: aim 0|180 step 90
+  = x1..2
     #
   -
     2
-  = x2
+  repeat 2 x1..2
+  =
     #
   -
     1
@@ -20,13 +23,16 @@ part stem
 part leaf on stem 2
   color green
   lift 20
+  chance 0.8
+  vary aim 40, lift 10
   -
-    @##
+    @(#*1..2)
 part petal on stem 1
-  color red
+  color red|yellow|pink
   lift 0..80 rest 25
+  vary lift 6
   -
-    @##
+    @(#*1..2)
 
 move open 2s
   0 petal lift 80
