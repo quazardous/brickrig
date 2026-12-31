@@ -23,7 +23,7 @@ export const ENDED = new Set(['44301', '44302', '30540', '30541', '30386', '3038
 // Families of pieces that go by a name; a model may have its own (`kind`). A host may know
 // more of them, or draw its own.
 export const KIND = {
-  eye: ['98138', '6141'],
+  eye: ['4070', '98138', '6141'],
   claw: ['15070', '49668'],
   horn: ['53451', '13564'],
   antenna: ['4592c01', '3957a', '3957b'],

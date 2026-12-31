@@ -96,7 +96,7 @@ function groupsOf(cells) {
     left.delete(o);
     for (const g of group) {
       for (const n of left) {
-        if (n.key !== o.key || !touch(n, g)) continue;
+        if (o.def.kind || n.key !== o.key || !touch(n, g)) continue; // of a kind: each its own
         left.delete(n);
         group.push(n);
       }

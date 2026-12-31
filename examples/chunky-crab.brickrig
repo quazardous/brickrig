@@ -6,7 +6,7 @@ model chunky_crab
   gait crawl
   gap 0.2
   rule bricks 80..96
-  E: eye color dark_bluish_grey
+  E: eye
   K: claw|* points right                 ; pointed rather, any piece if need be
   A: antenna color dark_bluish_grey      ; one of these, nothing else
 

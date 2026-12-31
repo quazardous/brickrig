@@ -32,6 +32,18 @@ function shaped(box, corners) {
   });
 }
 
+// An eye, on the face it looks from: white, iris, pupil. How wide, in studs, and its color.
+const EYE = [[0.42, '#f4f6f8'], [0.27, '#2f9fe0'], [0.14, '#141414']];
+function eyeOf(box, corners) {
+  const way = DIRS[box.points[0]];
+  const axis = way.findIndex((v) => v);
+  const side = corners.filter((_, n) => ((n >> axis) & 1) === (way[axis] > 0 ? 1 : 0));
+  const at = mean(side);
+  const [u, v] = [1, 2].map((n) => minus(side[n], side[0])).map((d) => d.map((x) => x / Math.hypot(...d)));
+  const out = minus(at, mean(corners)).map((x) => x * 0.02);
+  return EYE.map(([wide, fill], n) => ({ fill, at: at.map((x, i) => x + out[i] * (n + 1)), pts: Array.from({ length: 20 }, (_, k) => at.map((x, i) => x + wide * (u[i] * Math.cos(k * Math.PI / 10) + v[i] * Math.sin(k * Math.PI / 10)))) }));
+}
+
 const toneOf = (list) => {
   if (!list || list[0] === '*') return null;
   const c = colorOf(list);
@@ -44,6 +56,7 @@ export function toSvg(rig, size = 640, from = 'corner') {
   const eye = [Math.sin(TURN) * Math.cos(TILT), Math.sin(TILT), Math.cos(TURN) * Math.cos(TILT)];
   const right = [Math.cos(TURN), 0, -Math.sin(TURN)];
   const up = cross(eye, right);
+  const flat = (p) => [dot(p, right), -dot(p, up)];
   const names = [...new Set(rig.parts.map((p) => p.part))];
   const faces = [];
   for (const copy of rig.parts) {
@@ -58,8 +71,9 @@ export function toSvg(rig, size = 640, from = 'corner') {
         const long = Math.hypot(...out);
         if (dot(out, eye) <= 1e-6) continue;
         const light = 0.62 + 0.42 * Math.max(0, dot(out, [0.35, 0.85, 0.4]) / long);
-        faces.push({ far: dot(at, eye), pts: pts.map((p) => [dot(p, right), -dot(p, up)]), fill: lit(tone, light) });
+        faces.push({ far: dot(at, eye), pts: pts.map(flat), fill: lit(tone, light) });
       }
+      if (box.kind === 'eye') for (const d of eyeOf(box, corners)) if (dot(minus(d.at, middle), eye) > 0) faces.push({ far: dot(d.at, eye), pts: d.pts.map(flat), fill: d.fill });
     }
   }
   faces.sort((a, b) => a.far - b.far);

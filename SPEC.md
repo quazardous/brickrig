@@ -212,7 +212,7 @@ A host that has none of the pieces of a binding list refuses the model, and says
 
 | Kind | Pieces | |
 |---|---|---|
-| `eye` | 98138, 6141 | round, flat |
+| `eye` | 4070, 98138, 6141 | a brick that looks where it `points`, front unless said: a round tile goes on its side stud |
 | `claw` | 15070, 49668 | a plate with a tooth: a fingertip, a toe. It looks where it `points` |
 | `horn` | 53451, 13564 | |
 | `antenna` | 4592c01, 3957a, 3957b | a lever, or a thin mast: it stands on the floor of its cell and goes beyond it |
@@ -235,6 +235,8 @@ part pincers on arm 1                      part leg on body 1 mirror
 
 An antenna goes in a layer of its own, on top of the one with the eyes: it is seen from the front
 and hides nothing. On the same layer it would take the place of an eye.
+
+Each cell of a kind is a piece of its own: `EE` is two eyes.
 
 `kind NAME A|B|C`, in the model, makes another, or changes one of these: `kind tail 24482|3957a`.
 
