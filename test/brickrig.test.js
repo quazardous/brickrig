@@ -233,3 +233,33 @@ test('it tells of an eye that sees nothing', () => {
   const told = (rows) => read(`model m\npart b\n  E: eye\n  =\n${rows.map((r) => `    ${r}\n`).join('')}`).warnings.map((w) => w.rule);
   assert.deepEqual([told(['#', 'E']), told(['E', '#']), told(['EE'])], [[], ['blind'], []]);
 });
+
+const cellsAt = (rig, part) => rig.parts.filter((p) => p.part === part).flatMap((p) => p.cells.map((c) => put(p.matrix, c.at).map((v) => Math.round(v * 10) / 10 + 0)));
+
+test('what repeats is the same as written out: layers, groups of layers, rows, motifs', () => {
+  const same = (short, long) => assert.deepEqual(cellsAt(read(model(`part a\n${short}`)).rig, 'a'), cellsAt(read(model(`part a\n${long}`)).rig, 'a'));
+  same('  = x3\n  ##', '  =\n  ##\n  =\n  ##\n  =\n  ##');
+  same('  =\n  ##\n  -\n  #.\n  repeat 2 x2', '  =\n  ##\n  -\n  #.\n  =\n  ##\n  -\n  #.');
+  same('  =\n  ### x2\n  #..', '  =\n  ###\n  ###\n  #..');
+  same('  =\n  (##.*3)#', '  =\n  ##.##.##.#');
+});
+
+test('a mark that repeats, or is aimed several ways, holds a part each time', () => {
+  const { rig } = read(model('part trunk\n  1: aim 0|180 step 90\n  =\n  #\n  =\n  1\n  repeat 2 x2\npart bough on trunk 1\n  =\n  @#\n'));
+  assert.deepEqual(rig.parts.slice(1).map((p) => [p.id, p.aim]), [['bough:.1', 0], ['bough:.2', 180], ['bough:.3', 90], ['bough:.4', 270]]);
+  assert.deepEqual(cellsAt(rig, 'bough'), [[1, 1.8, 0], [-1, 1.8, 0], [0, 4.2, 1], [0, 4.2, -1]]);
+});
+
+test('end to end: each on the one before, and what hangs on it on the last', () => {
+  const { rig, errors } = read(model(`${ROOT}part tail on body 1 mirror x3\n  lift 0..30\n  =\n  @1\npart tip on tail 1\n  =\n  @#\nmove curl\n  0 tail lift 30\n  1 tail:Rx2 lift 0\n`.replace('1 mirror x3', '1 x3 mirror')));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rig.parts.map((p) => [p.id, p.parent]).slice(1), [['tail:Rx1', 'body'], ['tail:Lx1', 'body'], ['tail:Rx2', 'tail:Rx1'], ['tail:Lx2', 'tail:Lx1'], ['tail:Rx3', 'tail:Rx2'], ['tail:Lx3', 'tail:Lx2'], ['tip:Rx3', 'tail:Rx3'], ['tip:Lx3', 'tail:Lx3']]);
+  assert.deepEqual(cellsAt(rig, 'tip').map((p) => p[0]), [5.5, -5.5]);
+});
+
+test('what cannot be repeated says so', () => {
+  assert.throws(() => read(model('part a\n  = x0\n  #')), /1 to 200/);
+  assert.throws(() => read(model('part a\n  =\n  #\n  repeat 2 x2')), /not 2 layers/);
+  assert.throws(() => read(model('part a\n  =\n  (##.*3#')), /no row of cells/);
+  assert.throws(() => read(model(`${ROOT}part b on body 1 x2\n  =\n  @#`)), /b has no mark 1/);
+});

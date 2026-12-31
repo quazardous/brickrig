@@ -1,6 +1,6 @@
 # brickrig 0.1
 
-A plain-text syntax for **articulated brick models**: creatures, robots, machines.
+A plain-text syntax for **articulated brick models**: creatures, robots, machines, plants and buildings too.
 You draw rigid parts, layer by layer, and say how they hold on to each other and how they
 turn. There is not one coordinate to work out.
 
@@ -56,11 +56,13 @@ model ant
 ## 4. `part`
 
 ```
-part NAME [on PARENT MARK[:VARIANT…]…] [mirror] [left | right] [by HOLD]
+part NAME [on PARENT MARK[:VARIANT…]…] [xN] [mirror] [left | right] [by HOLD]
 ```
 
 - The first part is the root: it is on nothing. The others are on a part given before.
 - `on thorax 1 2 3` puts one copy on each mark.
+- `on body 1 x6` puts six **end to end**: the first on that mark of the body, each other on the
+  same mark of the one before. See *What repeats*.
 - `mirror` adds a left copy to each right one. Draw the right one only. It is mirrored about
   the middle of its parent, as that is drawn: two legs on a body, or two claws on each arm.
 - A part goes on **every copy** of its parent: one `femur on coxa 1` makes six femurs if
@@ -124,6 +126,42 @@ the ground up and share their top left corner. Missing cells are empty.
 
 So a limb is drawn stretched out: `@##1` is a limb to the right, held on its left, two
 bricks and a mark for the next one.
+
+### What repeats
+
+Draw it once, say how many times (1 to 200).
+
+| Written | Repeats |
+|---|---|
+| `= x6` | that layer, one on the other |
+| `repeat 2 x4`, after a layer | the last 2 layers drawn, 4 times in all. What was repeated already counts as one |
+| `##..## x3` | that row, one behind the other |
+| `#(##..*5)#` | what is in the brackets, side by side in the row |
+| `part tail on body 1 x6` | the part, end to end |
+| `1: aim 0\|90\|180\|270` | what goes on mark 1, all round it (section 6) |
+
+```
+part tower                          part wall on tower 1 x4
+  = x8                                =
+    ##########                          @###1
+    ##......## x8                       @###1
+    ##########                        = x3
+  =                                     .#### x2
+    (##.*3)#                          =
+    #........#                          ..##. x2
+```
+
+- A mark that repeats is a place each time: a part on it goes on every one, by the height, then from
+  back to front and left to right. For **one** mark of two cells, write both rows, or both layers, out.
+- `@` and `o` are drawn once: a first layer with them, then `= x3` without.
+- **End to end**, a part needs, on its far end, the mark it goes on. That mark holds the next one:
+  what else goes on it is on the last one only (the tip of a tail, the crown of a palm). What goes on its other
+  marks is on each of them. Its angles add up: `lift rest 6` on six of them bends 36 degrees.
+- For a motif that goes on from one part to the next, as battlements along a wall, have it whole in
+  the middle of the part, half the space on each side: `.##.`, not `#..#`. None is ever cut in two.
+
+[A castle](examples/castle.brickrig), [a fir](examples/fir.brickrig), [a palm tree](examples/palm.brickrig),
+[a cactus](examples/cactus.brickrig) and [a flower](examples/flower.brickrig) are made so.
 
 ### Variants
 
@@ -249,7 +287,8 @@ Each cell of a kind is a piece of its own: `EE` is two eyes.
 | `turn ANGLE` | turned about its studs: angles, `A..B` or `*`. Positive is clockwise, seen from its studs |
 | `lean DIR ANGLE` | leans: what is on top goes that way, its middle stays. `S: 54200 points front lean front 45` |
 | `shift DIR N…` | off its cells, in studs |
-| `aim ANGLE` | for a mark: what holds on to it is turned about the vertical, as by `swing` |
+| `aim ANGLE` | for a mark: what holds on to it is turned about the vertical, as by `swing`. A list, `0\|120\|240`: one copy each way |
+| `step ANGLE` | for a mark that repeats: so much more each time. `1: aim 0\|180 step 90` crosses the boughs of a trunk |
 
 - `DIR`: `right`, `left`, `up`, `down`, `front`, `back`. `points` and `studs` must be square.
 - Cells of one letter that touch are **one** piece, over several layers too. For two pieces
@@ -278,6 +317,8 @@ move bite 0.8s
 - Keys go from 0 to 1, over that many seconds (1 if left out).
 - `PART JOINT ANGLE` sets a joint of every copy; `PART:COPY` of one: `coxa:1R`. A copy is
   named after its marks, where there are several, then `R` or `L`.
+- What repeats has a number more: `bough:.1`, `bough:.2` for the places of a mark, `tail:x1`, `tail:x2` end
+  to end (`tail:Rx2` if it is mirrored). `tail lift 9` sets them all.
 - Several marks: `leg:1R`, `leg:1L`, `leg:2R`… One mark, mirrored: `arm:R`, `arm:L`. A part that is
   there once (`on head 4 right`, or not mirrored) needs no more than its name: `antenna swing 20`.
 - To look at a pose, write a move with one key (`move ready`, then `0 arm swing 30`) and ask for its
@@ -394,5 +435,6 @@ What hosts read, if they would rather not parse the text. All in studs.
 
 ## 11. Not in 0.1
 
-Pistons and slides, closed loops, flexible parts, joints that drive one another, collision
+Sizes that change from one repetition to the next (draw a part for each), bricks of one part that go into
+the next (a host may well do it), pistons and slides, closed loops, flexible parts, joints that drive one another, collision
 while moving, checks of pieces against their real connection points.

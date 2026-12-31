@@ -28,6 +28,7 @@ export const RULES = {
   hold: [], // more joints than what holds it allows
 };
 const HEIGHT = { '=': 3, '-': 1 }; // of a layer, in plates
+const MOST = 200; // times
 
 export class BrickrigError extends Error {
   constructor(message, line) {
@@ -96,9 +97,9 @@ export const allows = (j, angle) => angle >= j.min && angle <= j.max && (!j.only
 // `K: 15070 points front studs up color 4`, `#: 3001|3003 color 4|14`, `1: A aim 45`
 function piece(text, line) {
   const list = words(text);
-  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: 0, lean: null };
+  const out = { name: null, points: null, studs: ['up'], turn: [0], color: null, shift: [0, 0, 0], aim: [0], step: 0, lean: null };
   if (!list.length) fail(line, 'something was expected after ":"');
-  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim', 'lean'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
+  if (!['points', 'studs', 'turn', 'color', 'shift', 'aim', 'step', 'lean'].includes(list[0])) out.name = choice(list.shift(), line, (t) => t);
   const every = (l) => (l.includes('*') ? [...new Set([...l.filter((v) => v !== '*'), ...Object.keys(DIRS)])] : l);
   while (list.length) {
     const key = list.shift();
@@ -106,9 +107,10 @@ function piece(text, line) {
     else if (key === 'turn') out.turn = choice(list.shift(), line, span).map((t) => (t === '*' ? { min: -180, max: 180 } : t));
     else if (key === 'color') out.color = choice(list.shift(), line, color);
     else if (key === 'shift') out.shift = offset(list, line);
-    else if (key === 'aim') out.aim = number(list.shift(), line);
+    else if (key === 'aim') out.aim = (list.shift() ?? '').split('|').map((t) => number(t, line));
+    else if (key === 'step') out.step = number(list.shift(), line);
     else if (key === 'lean') out.lean = { way: direction(list.shift(), line), angle: number(list.shift(), line) };
-    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, lean, color, shift, aim)`);
+    else fail(line, `"${key}" says nothing of a piece (points, studs, turn, lean, color, shift, aim, step)`);
   }
   out.points ??= [out.studs[0] === 'front' || out.studs[0] === 'back' ? 'down' : 'front'];
   if (!out.points.some((p) => square(p, out.studs[0]))) fail(line, `a piece cannot point ${out.points[0]} with its studs ${out.studs[0]}`);
@@ -157,10 +159,30 @@ export function parseProfile(text) {
   return out;
 }
 
+const times = (text, line) => (/^[1-9]\d*$/.test(text) && Number(text) <= MOST ? Number(text) : fail(line, `x${text}: 1 to ${MOST} times`));
+
+// A row, its motifs written out: `#(##..*3)#`. tags: of each cell, which repetition it is of.
+function rowOf(text, line) {
+  let row = '';
+  const tags = [];
+  const bits = text.match(/\([^()]*\)|[^()]+|[()]/g);
+  bits.forEach((bit, n) => {
+    const [, motif, count] = bit.match(/^\(([^*]+)\*(\d+)\)$/) ?? [null, bit, null];
+    if (!/^[.#@1-9A-Za-z]+$/.test(motif)) fail(line, `"${text}" is no row of cells`);
+    for (let k = 0; k < (count ? times(count, line) : 1); k++) {
+      row += motif;
+      tags.push(...[...motif].map(() => (count ? `${n}.${k} ` : '')));
+    }
+  });
+  return { row, tags };
+}
+// Layers, so many times one on the other.
+const again = (layers, count) => (count === 1 ? layers : Array.from({ length: count }, (_, k) => layers.map((l) => ({ ...l, tags: l.tags.map((r) => r.map((t) => `${k} ${t}`)) }))).flat());
+
 function partHead(list, line) {
   const name = list.shift();
   if (!NAME.test(name ?? '')) fail(line, `"${name ?? ''}" cannot name a part`);
-  const part = { name, line, on: null, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, rules: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
+  const part = { name, line, on: null, chain: 1, marks: [], variants: {}, use: [], mirror: false, side: null, by: null, role: null, color: null, rules: {}, gap: null, shift: [0, 0, 0], pivot: [0, 0, 0], joints: [], legend: {}, layers: [] };
   while (list.length) {
     const key = list.shift();
     if (key === 'on') {
@@ -171,6 +193,10 @@ function partHead(list, line) {
         part.variants[mark] = names.map((r) => named(r, line));
       }
       if (!part.marks.length) fail(line, `on which mark of ${part.on}?`);
+      if (/^x\d+$/.test(list[0] ?? '')) {
+        part.chain = times(list.shift().slice(1), line);
+        if (part.marks.length > 1) fail(line, 'what is repeated end to end goes on one mark');
+      }
       if (new Set(part.marks).size < part.marks.length) fail(line, 'a mark is given twice');
     } else if (key === 'mirror') part.mirror = true;
     else if (key === 'left' || key === 'right') part.side = key === 'left' ? 'L' : 'R';
@@ -275,13 +301,26 @@ export function parse(text) {
       block.keys.push(key(s, line));
       return;
     }
-    if (s in HEIGHT) {
-      block.layers.push(layer = { high: HEIGHT[s], line, rows: [] });
+    const [, high, count] = s.match(/^([=-])(?:\s+x(\S+))?$/) ?? [];
+    if (high) {
+      layer = { high: HEIGHT[high], line, rows: [], tags: [] };
+      block.layers.push({ list: [layer], times: count ? times(count, line) : 1 });
+      return;
+    }
+    const [, last, more] = s.match(/^repeat\s+(\d+)\s+x(\S+)$/) ?? [];
+    if (last) {
+      if (!Number(last) || Number(last) > block.layers.length) fail(line, `there are not ${last} layers to repeat`);
+      block.layers.push({ list: block.layers.splice(-Number(last)).flatMap((l) => again(l.list, l.times)), times: times(more, line) });
+      layer = null;
       return;
     }
     if (layer) {
-      if (!/^[.#@1-9A-Za-z]+$/.test(s)) fail(line, `"${s}" is no row of cells`);
-      layer.rows.push(s);
+      const [, cells, deep] = s.match(/^(\S+?)(?:\s+x(\S+))?$/) ?? fail(line, `"${s}" is no row of cells`);
+      const { row, tags } = rowOf(cells, line);
+      for (let k = 0, n = deep ? times(deep, line) : 1; k < n; k++) {
+        layer.rows.push(row);
+        layer.tags.push(deep ? tags.map((t) => `r${k} ${t}`) : tags);
+      }
       return;
     }
     const list = words(s);
@@ -300,6 +339,7 @@ export function parse(text) {
       block.joints.push(j);
     }
   });
+  for (const p of model.parts) p.layers = p.layers.flatMap((l) => again(l.list, l.times));
   if (!model.name) fail(0, 'no model');
   if (!model.parts.length) fail(0, 'no part');
   return model;

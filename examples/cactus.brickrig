@@ -1,0 +1,32 @@
+brickrig 0.1
+
+model cactus
+  title "Saguaro"
+  profile creative tidy
+  color green
+
+part trunk
+  1: aim 0|180 step 90
+  = x2
+    ##
+    ##
+  =
+    11
+    11
+  = x2
+    ##
+    ##
+  repeat 2 x2
+  =
+    ##
+    ##
+
+part elbow on trunk 1
+  =
+    @@#1
+    @@..
+part arm on elbow 1
+  =
+    @
+  = x3
+    #

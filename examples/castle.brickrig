@@ -1,0 +1,42 @@
+brickrig 0.1
+
+; A tower, a gate and its walls: what repeats is drawn once.
+model castle
+  title "Castle"
+  profile creative tidy
+  color light_bluish_grey
+
+part tower
+  =
+    ##########
+    ##......## x3
+    ##......#1
+    ##......#1
+    ##......## x3
+    ##########
+  = x6
+    ##########
+    ##......## x8
+    ##########
+  =
+    ########## x10
+  =
+    (##.*3)#
+    #........#
+    ..........
+    #........# x2
+    ..........
+    #........# x2
+    ..........
+    #........#
+    (##.*3)#
+
+; Each panel has its whole battlement in its middle: end to end, none is ever cut.
+part wall on tower 1 x4
+  =
+    @###1
+    @###1
+  = x3
+    .#### x2
+  =
+    ..##. x2

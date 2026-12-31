@@ -1,0 +1,49 @@
+brickrig 0.1
+
+; The trunk is one length, on the one before: it bends all along.
+model palm
+  title "Palm tree"
+  profile creative
+
+part foot
+  color reddish_brown
+  =
+    .#.
+    #1#
+    .#.
+
+part trunk on foot 1 x6
+  color reddish_brown
+  lift 0..15 rest 6
+  -
+    @
+  =
+    1
+
+part crown on trunk 1
+  color green
+  1: aim 0|60|120|180|240|300
+  -
+    @
+  =
+    1
+
+part leaf on crown 1
+  color green
+  lift -40..30 rest 25
+  -
+    .#.
+    @#1
+    .#.
+part tip on leaf 1
+  color green
+  lift -80..0 rest -50
+  -
+    .#..
+    @###
+    .#..
+
+move wind 3s
+  0   rest
+  0.5 trunk lift 9, leaf lift 10, tip lift -65
+  1   rest

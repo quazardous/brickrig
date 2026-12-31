@@ -1,0 +1,46 @@
+brickrig 0.1
+
+; Boughs in rings, each ring turned by half a quarter from the one below.
+model fir
+  title "Fir"
+  profile creative
+  color green
+
+part trunk
+  color reddish_brown
+  1: aim 0|90|180|270 step 45
+  2: aim 0|90|180|270 step 45
+  3: aim 0|90|180|270
+  = x2
+    #
+  =
+    1
+  =
+    #
+  repeat 2 x2
+  =
+    2
+  =
+    #
+  repeat 2 x2
+  =
+    3
+  = x2
+    #
+
+part low on trunk 1
+  lift -15
+  =
+    .###.
+    @####
+    .###.
+part mid on trunk 2
+  lift -20
+  =
+    .##.
+    @###
+    .##.
+part high on trunk 3
+  lift -25
+  =
+    @##

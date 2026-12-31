@@ -1,0 +1,33 @@
+brickrig 0.1
+
+model flower
+  title "Flower"
+  profile creative tidy
+
+part stem
+  color green
+  2: aim 0|180
+  = x2
+    #
+  -
+    2
+  = x2
+    #
+  -
+    1
+  1: aim 0|72|144|216|288
+
+part leaf on stem 2
+  color green
+  lift 20
+  -
+    @##
+part petal on stem 1
+  color red
+  lift 0..80 rest 25
+  -
+    @##
+
+move open 2s
+  0 petal lift 80
+  1 rest

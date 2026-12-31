@@ -45,6 +45,8 @@ program that builds the model, and by default, what real bricks could not do is 
 ## Read on
 
 - [SPEC.md](SPEC.md): the whole syntax, on one page.
+- What repeats is drawn once: [a castle](examples/castle.brickrig), [a fir](examples/fir.brickrig),
+  [a palm tree](examples/palm.brickrig), [a cactus](examples/cactus.brickrig), [a flower](examples/flower.brickrig).
 - [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers, a
   [chunky crab](examples/chunky-crab.brickrig) that no real brick could make,
   and two real sets.

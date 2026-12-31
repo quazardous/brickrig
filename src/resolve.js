@@ -12,8 +12,8 @@ const fail = (part, message) => { throw new BrickrigError(`${part.name}: ${messa
 export function cellsOf(part) {
   const cells = [];
   let y = 0;
-  for (const { high, rows } of part.layers) {
-    rows.forEach((row, k) => [...row].forEach((c, i) => c !== '.' && cells.push({ c, i, k, y, high })));
+  for (const { high, rows, tags } of part.layers) {
+    rows.forEach((row, k) => [...row].forEach((c, i) => c !== '.' && cells.push({ c, i, k, y, high, tag: tags[k][i] })));
     y += high;
   }
   return cells;
@@ -77,7 +77,7 @@ function readLegend(part, cells, legend, kinds) {
   for (const o of cells) {
     let def = legend[o.c];
     if (!def && /[A-Za-z]/.test(o.c)) fail(part, `nothing says what ${o.c} is`);
-    o.aim = def?.aim ?? 0;
+    [o.aim, o.step] = [def?.aim ?? [0], def?.step ?? 0];
     o.key = o.c;
     if (/[1-9]/.test(o.c) && def?.name?.length === 1 && legend[def.name[0]]) [o.key] = def.name;
     def = legend[o.key];
@@ -96,15 +96,26 @@ function groupsOf(cells) {
     left.delete(o);
     for (const g of group) {
       for (const n of left) {
-        if (o.def.kind || n.key !== o.key || !touch(n, g)) continue; // of a kind: each its own
+        if (o.def.kind || n.key !== o.key || n.tag !== o.tag || !touch(n, g)) continue; // of a kind: each its own
         left.delete(n);
         group.push(n);
       }
     }
-    const { aim, ...def } = o.def;
+    const { aim, step, ...def } = o.def;
     pieces.push({ ...def, group });
   }
   return pieces;
+}
+
+// Where a part goes on that mark: once in each repetition it is drawn in, and once for each
+// way its legend aims it.
+function placesOf(part, cells, m) {
+  const by = new Map();
+  for (const o of cells) if (o.c === m) by.set(o.tag, [...(by.get(o.tag) || []), o]);
+  return [...by.values()].flatMap((spots, n) => {
+    if (new Set(spots.map((o) => o.y)).size > 1) fail(part, `mark ${m} is on several layers`);
+    return spots[0].aim.map((a) => ({ spots, aim: a + n * spots[0].step }));
+  });
 }
 
 // What the variants a copy is of set of it: those given to what it hangs on say so by its
@@ -141,9 +152,6 @@ export function resolve(model) {
     if (!part.on && known.size) fail(part, 'only the first part may be on nothing');
     const from = part.on && (known.get(part.on) ?? fail(part, `there is no ${part.on} before it`));
     const anchor = anchorOf(part, cells);
-    const marks = new Map();
-    for (const o of solid) if (/[1-9]/.test(o.c)) marks.set(o.c, [...(marks.get(o.c) || []), o]);
-    for (const [m, list] of marks) if (new Set(list.map((o) => o.y)).size > 1) fail(part, `mark ${m} is on several layers`);
     const xs = solid.map((o) => o.i);
     const across = (Math.min(...xs) + Math.max(...xs) + 1) / 2; // what is mirrored on it is so about this
     // Half the gap to its parent, before its turning point, and as much after.
@@ -153,6 +161,7 @@ export function resolve(model) {
     const origin = anchor ? anchor.pivot.map((v, i) => v + part.pivot[i] - half[i]) : [across, 0, (Math.min(...solid.map((o) => o.k)) + Math.max(...solid.map((o) => o.k)) + 1) / 2];
     const own = (p) => p.map((v, i) => v - origin[i]);
     readLegend(part, solid, { ...model.legend, ...part.legend }, { ...KIND, ...model.kinds });
+    const marks = new Map([...new Set(solid.map((o) => o.c))].filter((c) => /[1-9]/.test(c)).map((m) => [m, placesOf(part, solid, m)]));
     const pieces = groupsOf(solid);
     const body = {
       cells: solid.filter((o) => o.free).map((o) => ({ at: own(midOf(o)), size: [1, o.high * PLATE, 1], only: o.def?.name ?? null, color: look(o.def?.color, part) })),
@@ -165,10 +174,10 @@ export function resolve(model) {
     const joints = part.joints.map((j) => ({ ...j, axis: axisOf(j.kind, anchor?.way ?? 'up') }));
     const info = { part, anchor, marks, own, across: across - origin[0], copies: [] };
     known.set(part.name, info);
-    const add = (o) => {
+    const add = ({ stem, link, ...o }) => {
       if (part.side && o.suffix.match(/[RL]/)?.[0] !== part.side) return;
       const copy = { id: o.suffix ? `${part.name}:${o.suffix}` : part.name, part: part.name, role: part.role, by: part.by, ...body, ...o };
-      info.copies.push(copy);
+      info.copies.push({ ...copy, stem, link });
       parts.push(copy);
     };
     const turned = (frame, joints) => ['swing', 'lift', 'twist'].reduce((t, kind) => {
@@ -179,36 +188,44 @@ export function resolve(model) {
       const frame = move([0, 0, 0]);
       const own = variantsOf(part, part.use);
       const { joints: held } = varied(part, joints, [], own);
-      add({ suffix: '', parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, variants: own, joints: held, frame, matrix: turned(frame, held) });
+      add({ suffix: '', stem: '', link: 1, parent: null, mark: null, flipped: false, pivot: [0, 0, 0], aim: 0, variants: own, joints: held, frame, matrix: turned(frame, held) });
       continue;
     }
-    for (const up of from.copies) {
-      for (const m of part.marks) {
-        const own = variantsOf(part, [...part.use, ...part.variants[m]]);
-        const set = varied(part, joints, up.variants, own);
-        const held = set.joints.map((j) => ({ ...j, axis: j.axis ?? axisOf(j.kind, anchor.way) }));
-        const spots = from.marks.get(m) ?? fail(part, `${part.on} has no mark ${m}`);
+    // On that mark of that copy; link: how many of it there are up to there, end to end.
+    const hang = (up, from, m, link) => {
+      const own = variantsOf(part, [...part.use, ...part.variants[m]]);
+      const set = varied(part, joints, up.variants, own);
+      const held = set.joints.map((j) => ({ ...j, axis: j.axis ?? axisOf(j.kind, anchor.way) }));
+      const places = from.marks.get(m) ?? fail(part, `${from.part.name} has no mark ${m}`);
+      places.forEach(({ spots, aim: turn }, n) => {
         // `@` lies on the mark: level by the side that is held, else middle on middle.
         const spot = from.own(mean(spots.map(midOf)));
         const more = ((spots[0].high - anchor.high) * PLATE) / 2;
         const drawn = anchor.pivot.map((v, n) => v - anchor.middle[n] + half[n] + set.shift[n] + (n === 1 ? more * DIRS[anchor.way][1] : 0));
-        const aim = spots[0].aim + set.aim;
+        const aim = turn + (link > 1 ? 0 : set.aim);
         const about0 = about([0, -1, 0], aim); // all of it, about the mark
         const pivot = put(about0, drawn).map((v, n) => v + spot[n] + put(about0, part.pivot)[n]);
         const placed = times(move(pivot), about0);
-        const suffix = up.suffix + (part.marks.length > 1 ? m : '');
+        const suffix = `${link > 1 ? up.stem : up.suffix}${part.marks.length > 1 ? m : ''}${places.length > 1 ? `.${n + 1}` : ''}`;
         const frame = times(up.matrix, placed);
-        const at = { parent: up.id, mark: m, pivot, aim, variants: [...up.variants, ...own], joints: held };
-        if (!part.mirror) {
-          add({ ...at, suffix, flipped: up.flipped, frame, matrix: turned(frame, held) });
-          continue;
+        const variants = link > 1 ? up.variants : [...up.variants, ...own];
+        const at = { parent: up.id, mark: m, pivot, aim, variants, joints: held };
+        const put1 = (stem, o) => add({ ...at, ...o, stem, link, suffix: part.chain > 1 ? `${stem}x${link}` : stem });
+        if (!part.mirror || link > 1) {
+          put1(suffix, { flipped: up.flipped, frame, matrix: turned(frame, held) });
+          return;
         }
         const over = flip(from.across);
         const other = times(up.matrix, times(over, placed));
-        add({ ...at, suffix: `${suffix}R`, flipped: up.flipped, frame, matrix: turned(frame, held) });
-        add({ ...at, suffix: `${suffix}L`, flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other, held) });
-      }
+        put1(`${suffix}R`, { flipped: up.flipped, frame, matrix: turned(frame, held) });
+        put1(`${suffix}L`, { flipped: !up.flipped, pivot: put(over, pivot), frame: other, matrix: turned(other, held) });
+      });
+    };
+    for (const up of from.copies) {
+      // Of what goes end to end, that mark holds the next one: only the last has it free.
+      for (const m of part.marks) if (up.link === from.part.chain || m !== from.part.marks[0]) hang(up, from, m, 1);
     }
+    for (let link = 2; link <= part.chain; link++) for (const up of info.copies.filter((c) => c.link === link - 1)) hang(up, info, part.marks[0], link);
     if (!info.copies.length) fail(part, `none of it is on that side: neither it nor ${part.on} is mirrored`);
   }
   // Its lowest point is on the ground.
