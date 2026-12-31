@@ -8,13 +8,13 @@ export const HOLDS = { studs: 0, stud: 1, pin: 1, hinge: 1, clip: 1, ball: 3 };
 // What a reader looks over, by name, and from which level of likelihood on.
 export const LOUD = ['off', 'warn', 'error'];
 export const CHECKS = {
-  'unused-mark': 1, // nothing holds on to it
   'unused-variant': 1, // no part it would change
   unfilled: 1, // cells that cannot be what they may be
   bricks: 1, // not worth what is asked for
   profile: 1, // one the reader does not have
   word: 1, // a role, a gait or an event its profile does not know
-  through: 1, // a part that crosses the one it holds on to
+  'unused-mark': 2, // nothing holds on to it
+  through: 2, // a part that crosses the one it holds on to
   overlap: 2, // parts into one another at rest
   feet: 2, // off the ground, or something lower
   apart: 3, // cells of a part that touch none of the others

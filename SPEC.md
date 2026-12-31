@@ -260,25 +260,34 @@ How likely the model is asked to be. Each level adds its checks to those below, 
 | Level | The model | Check | Tells of |
 |---|---|---|---|
 | 0 | reads | | |
-| 1 | says what it means | `unused-mark` | a mark nothing holds on to |
-| | | `unused-variant` | a line of a variant that changes nothing |
+| 1 | is a creature, **the default** | `unused-variant` | a line of a variant that changes nothing |
 | | | `unfilled` | cells that cannot be filled with what they may be |
 | | | `bricks` | a model that is not worth its `bricks` |
-| | | `through` | a part that goes, for more than half of it, through the one it holds on to |
 | | | `word` | a role, a gait or an event the profile does not know |
 | | | `profile` | a profile the reader does not have |
-| 2 | looks right | `overlap` | parts into one another at rest |
+| 2 | is tidy | `unused-mark` | a mark nothing holds on to |
+| | | `through` | a part that goes, for more than half of it, through the one it holds on to |
+| | | `overlap` | parts into one another at rest |
 | | | `feet` | feet off the ground, or something lower than the feet |
 | 3 | holds in one piece | `apart` | cells that do not touch the rest of their part |
 | | | `no-left` | nothing on the left for a mirrored part to hold on to |
 | 4 | could be built | `hold` | more joints than its `HOLD` allows |
+
+Level 1 is for creative rigs: what looks alive goes before what could be clicked together.
+[A chunky crab](examples/chunky-crab.brickrig) is what it is made for:
+
+- the body is a thick block, more than half of all the bricks;
+- limbs are short, and **sunk into the body**: they are held deep inside it, and only their ends show;
+- what matters is big: claws two by two, up in front;
+- a small gap, 0.2, between what bends;
+- limbs are not parallel: a variant opens them like a fan.
 
 ### One by one
 
 `check` sets some apart from the level, for the model or, among the lines of a part, for that part:
 
 ```
-model crab
+model robot
   level 2
   check through off, unused-mark error
 part leg on body 1 mirror
@@ -289,7 +298,7 @@ part leg on body 1 mirror
 
 What a kind of program asks of models, and the words it knows. Two come with the reader:
 
-- `game`: level 2, a gap of 0.4, limbs may go through one another; the roles and gaits of this page.
+- `game`: level 1, a gap of 0.2; the roles and gaits of this page.
 - `set`: level 4, no gap: a model for real bricks.
 
 A program has its own, in a text of the same kind:

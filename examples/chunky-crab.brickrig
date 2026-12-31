@@ -1,0 +1,67 @@
+brickrig 0.1
+
+model chunky_crab
+  title "Chunky crab"
+  profile game
+  gait crawl
+  bricks 80..96
+  E: 98138 color dark_bluish_grey
+  K: 15070 points front
+
+; legs open like a fan
+variant front
+  aim 35
+variant back
+  aim -35
+
+part body
+  role body
+  ; a thick block, its back flat and clear
+  =
+    .####.
+    ###1##
+    ###6##
+    ###3##
+    .####.
+  =
+    .#EE#.
+    #5##5#
+    ######
+    ######
+    .####.
+
+; three pairs of legs, held deep inside the shell
+part femur on body 1:back 6 3:front mirror by ball
+  role leg
+  swing -25..25
+  lift -20..35 rest 15
+  =
+    @##1
+
+part tibia on femur 1 by hinge
+  role leg
+  lift -65..10 rest -45
+  =
+    @##
+
+; arms, from the middle of the shell, higher than the legs
+part arm on body 5 mirror by ball
+  role arm
+  swing -30..45 rest 15
+  lift -15..35 rest 10
+  =
+    @##1
+
+part claw on arm 1 by hinge
+  role jaw
+  swing -40..10 rest -10
+  =
+    @#K
+    .##
+
+move attack 0.7s
+  0     arm swing 0, claw swing 0
+  0.3   arm swing 35, claw swing -35
+  0.45  event hit
+  0.6   claw swing 5
+  1     rest

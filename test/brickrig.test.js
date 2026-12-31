@@ -104,9 +104,9 @@ const errors = {
 for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
 
 const slips = {
-  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
+  'a limb through its body': [`  level 2\npart body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'a variant for nothing': [`variant wide\n  leg aim 30\n${ROOT}part arm on body 1:wide\n  =\n  @#\n`, /for nothing/],
-  'a mark for nothing': [ROOT, /nothing is on its mark 1/],
+  'a mark for nothing': [`  level 2\n${ROOT}`, /nothing is on its mark 1/],
   'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
 };
 for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
@@ -148,7 +148,7 @@ test('mirrored on what is itself on the left: two claws on each arm', () => {
 
 const ARM = `${ROOT}part arm on body 1 mirror\n  lift 0..40\n  =\n  @##1\n`;
 test('checks: a level for the model, or for one part; told by name', () => {
-  const told = (head, own = '') => read(model(`${head}${ROOT}part arm on body 1${own}\n  =\n  ##@1\n`)).warnings.map((w) => `${w.level} ${w.check} ${w.part}`);
+  const told = (head, own = '') => read(model(`  level 2\n  check overlap off\n${head}${ROOT}part arm on body 1${own}\n  =\n  ##@1\n`)).warnings.map((w) => `${w.level} ${w.check} ${w.part}`);
   assert.deepEqual(told(''), ['warn unused-mark arm']);
   assert.deepEqual(told('  check unused-mark error, overlap warn\n'), ['error unused-mark arm', 'warn overlap arm']);
   assert.deepEqual(told('', '\n  check unused-mark off'), []);
@@ -163,7 +163,7 @@ test('profiles: level, gap, words; the model goes before, and what is asked for 
   assert.deepEqual([m.level, m.gap, warnings.map((w) => w.check)], [2, 0.2, ['word', 'bricks']]);
   const over = read(model(`  profile wide\n  gap 0\n  bricks 9..10\n  check word off\n${text}`), { profiles: { wide }, level: 0 });
   assert.deepEqual([over.model.level, over.model.gap, over.warnings], [0, 0, []]);
-  assert.deepEqual(read(model(`  profile nobody\n${ROOT}`)).warnings.map((w) => w.check), ['unused-mark', 'profile']);
+  assert.deepEqual(read(model(`  profile nobody\n${ROOT}`)).warnings.map((w) => w.check), ['profile']);
   assert.throws(() => read(model(`  level 7\n${text}`)), /0 to 4/);
 });
 

@@ -45,7 +45,8 @@ program that builds the model, and by default, what real bricks could not do is 
 ## Read on
 
 - [SPEC.md](SPEC.md): the whole syntax, on one page.
-- [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers,
+- [examples/](examples): an ant, a two-legged walker, a crab with claws and clipped feelers, a
+  [chunky crab](examples/chunky-crab.brickrig) that no real brick could make,
   and two real sets.
 - [docs/simpler.md](docs/simpler.md): is it really simpler than LDraw? Counted.
 

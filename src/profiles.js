@@ -3,9 +3,8 @@
 export const PROFILES = {
   game: `
 profile game
-  level 2
-  gap 0.4
-  check through off, overlap off
+  level 1
+  gap 0.2
   knows role body head arm leg foot jaw tail wing antenna weapon
   knows gait biped trot tripod wave crawl hover
   knows event hit step
