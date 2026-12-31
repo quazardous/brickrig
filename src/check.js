@@ -15,6 +15,9 @@ const inside = (copy, p) => {
   return [...copy.cells, ...copy.pieces].some((b) => b.at.every((v, i) => Math.abs(q[i] - v) < b.size[i] / 2 - SAFE));
 };
 
+const midOf = ({ corners }) => corners[0].map((v, i) => (v + corners[7][i]) / 2);
+const pairOf = (a, b) => [a.part, b.part].sort().join();
+
 export function check(rig, model, real = model.build === 'real') {
   const out = [];
   const say = (part, message) => out.push({ part, message, line: model.parts.find((p) => p.name === part)?.line });
@@ -24,6 +27,17 @@ export function check(rig, model, real = model.build === 'real') {
     }
     const missed = fill(rig.parts.find((o) => o.part === p.name).cells).missed;
     if (missed) say(p.name, `${missed} of its free cells cannot be filled with what they may be`);
+  }
+  // Through what it hangs on, before it turns: held on to the far side of it, most often.
+  const told = new Set();
+  for (const a of rig.parts) {
+    const b = rig.parts.find((o) => o.id === a.parent);
+    const pair = b && pairOf(a, b);
+    if (!b || told.has(pair)) continue;
+    const mids = boxesOf({ ...a, matrix: a.frame }).map(midOf);
+    if (mids.filter((p) => inside(b, p)).length * 2 <= mids.length) continue;
+    told.add(pair);
+    say(a.part, `as drawn, ${a.id} goes through ${b.id}: does it hold on to the right side of it?`);
   }
   if (!real) return out;
   for (const p of model.parts) {
@@ -48,15 +62,14 @@ export function check(rig, model, real = model.build === 'real') {
   // Into one another at rest: what it hangs on, and the next to it there, may be.
   // Of each box, its middle and points near its corners. A part and its parent always meet
   // where it turns: for those two, before it does.
-  const points = (p, matrix) => boxesOf({ ...p, matrix }).flatMap(({ corners }) => {
-    const mid = corners[0].map((v, i) => (v + corners[7][i]) / 2);
-    return [mid, ...corners.map((c) => c.map((v, i) => mid[i] + (v - mid[i]) * 0.5))];
+  const points = (p, matrix) => boxesOf({ ...p, matrix }).flatMap((box) => {
+    const mid = midOf(box);
+    return [mid, ...box.corners.map((c) => c.map((v, i) => mid[i] + (v - mid[i]) * 0.5))];
   });
-  const told = new Set();
   for (const a of rig.parts) {
     const [drawn, rest] = [points(a, a.frame), points(a, a.matrix)];
     for (const b of rig.parts) {
-      const pair = [a.part, b.part].sort().join();
+      const pair = pairOf(a, b);
       if (a === b || b.parent === a.id || told.has(pair) || !(a.parent === b.id ? drawn : rest).some((p) => inside(b, p))) continue;
       told.add(pair);
       say(a.part, a.parent === b.id ? `as drawn, ${a.id} goes into ${b.id}` : `at rest, ${a.id} goes into ${b.id}`);

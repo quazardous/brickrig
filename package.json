@@ -6,6 +6,6 @@
   "license": "MIT",
   "exports": "./src/index.js",
   "bin": { "brickrig": "bin/brickrig.mjs" },
-  "scripts": { "test": "node --test" },
+  "scripts": { "test": "node --test test/*.test.js" },
   "engines": { "node": ">=20" }
 }

@@ -103,6 +103,7 @@ for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${n
 
 const slips = {
   'a mark for nothing': [ROOT, /nothing is on its mark 1/],
+  'a limb through its body': [`part body\n  =\n  1##\npart arm on body 1 mirror\n  =\n  @##\n`, /goes through body/],
   'cells that cannot be what they must': ['part body\n  #: 3001\n  =\n  ###\n', /3 of its free cells/],
 };
 for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${name}`, () => assert.ok(read(model(text)).warnings.some((w) => message.test(w.message))));
@@ -110,7 +111,7 @@ for (const [name, [text, message]] of Object.entries(slips)) test(`warned of: ${
 const warned = {
   'cells apart': ['part body\n  =\n  #.#\n', /touch none/],
   'a hinge that turns two ways': [`${ROOT}part arm on body 1 by hinge\n  lift 0..20 swing 0..20\n  =\n  @#\n`, /held by hinge/],
-  'one part in another': [`${ROOT}part arm on body 1\n  =\n  ##@\n`, /goes into/],
+  'one part in another': [`${ROOT}part arm on body 1\n  =\n  @##\n  ###\n`, /goes into/],
   'nothing on the left': ['part body\n  =\n  .#1\n  ##.\npart arm on body 1 mirror\n  =\n  @#\n', /to hold its left copy/],
 };
 for (const [name, [text, message]] of Object.entries(warned)) {

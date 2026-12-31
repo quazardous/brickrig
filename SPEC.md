@@ -204,7 +204,8 @@ move bite 0.8s
 telling which way the part goes from it; `rest` or a key out of its limits.
 
 **Slips**, always told: a mark nothing holds on to; cells that cannot be filled with what they
-may be.
+may be; a part that goes, for more than half of it, through the one it holds on to. `@##` goes to the
+right: put its mark on the right side of the parent, `mirror` makes the left one.
 
 **What is not real**, told with `build real` only: cells that do not touch the rest of their
 part; more joints than its `HOLD` allows; nothing on the left for a mirrored part to hold on
