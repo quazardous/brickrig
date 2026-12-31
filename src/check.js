@@ -39,13 +39,22 @@ export function check(rig, model) {
     }
   }
   // Into one another at rest: what it hangs on, and the next to it there, may be.
-  const mids = rig.parts.map((p) => boxesOf(p).map((b) => b.corners[0].map((v, i) => (v + b.corners[7][i]) / 2)));
-  rig.parts.forEach((a, i) => rig.parts.forEach((b, j) => {
-    if (i !== j && mids[i].some((p) => inside(b, p)) && !out.some((o) => o.pair === [a.part, b.part].sort().join())) {
-      say(a.part, `at rest, ${a.id} goes into ${b.id}`);
-      out.at(-1).pair = [a.part, b.part].sort().join();
+  // Of each box, its middle and points near its corners. A part and its parent always meet
+  // where it turns: for those two, before it does.
+  const points = (p, matrix) => boxesOf({ ...p, matrix }).flatMap(({ corners }) => {
+    const mid = corners[0].map((v, i) => (v + corners[7][i]) / 2);
+    return [mid, ...corners.map((c) => c.map((v, i) => mid[i] + (v - mid[i]) * 0.5))];
+  });
+  const told = new Set();
+  for (const a of rig.parts) {
+    const [drawn, rest] = [points(a, a.frame), points(a, a.matrix)];
+    for (const b of rig.parts) {
+      const pair = [a.part, b.part].sort().join();
+      if (a === b || b.parent === a.id || told.has(pair) || !(a.parent === b.id ? drawn : rest).some((p) => inside(b, p))) continue;
+      told.add(pair);
+      say(a.part, a.parent === b.id ? `as drawn, ${a.id} goes into ${b.id}` : `at rest, ${a.id} goes into ${b.id}`);
     }
-  }));
+  }
   // Feet: the last part of each leg.
   const lowest = (p) => Math.min(...boxesOf(p).flatMap((b) => b.corners).map((c) => c[1]));
   const feet = rig.parts.filter((p) => p.role === 'leg' || p.role === 'foot').filter((p, _, all) => !all.some((o) => o.parent === p.id));
@@ -55,5 +64,5 @@ export function check(rig, model) {
     if (Math.min(...rest) < Math.min(...lows) - 0.01) say(rig.parts[0].part, 'at rest, it does not stand on its feet');
     lows.forEach((v, i) => { if (v > Math.min(...lows) + LEVEL) say(feet[i].part, `at rest, ${feet[i].id} is ${v.toFixed(1)} studs off the ground`); });
   }
-  return out.map(({ pair, ...o }) => o);
+  return out;
 }

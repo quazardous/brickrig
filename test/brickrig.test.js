@@ -84,7 +84,7 @@ const errors = {
   'a rest out of its limits': [`${ROOT}part arm on body 1\n  lift 0..20 rest 30\n  =\n  @#\n`, /line 8: lift: rest 30/],
   'an @ held on two sides': [`${ROOT}part arm on body 1\n  =\n  #@#\n`, /several sides/],
   'a mirror off the middle': [`${ROOT}part arm on body 1 mirror\n  =\n  @#1\npart hand on arm 1 mirror\n  =\n  @#\n`, /hand: arm:R is not in the middle|nothing to mirror/],
-  'a move past its limits': [`${ROOT}part arm on body 1\n  lift 0..20\n  =\n  @#\nmove up\n  0 arm lift 40\n`, /line 11: up: arm lift 40/],
+  'a move past its limits': [`${ROOT}part arm on body 1\n  lift 0..20\n  =\n  @#\nmove up\n  0 arm lift 40\n`, /line \d+: up: arm lift 40 is out/],
 };
 for (const [name, [text, message]] of Object.entries(errors)) test(`refused: ${name}`, () => assert.throws(() => read(model(text)), message));
 
